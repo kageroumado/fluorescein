@@ -1,0 +1,263 @@
+import FluoresceinKit
+import Foundation
+import Observation
+import OSLog
+
+/// The machine's current readings, for the menu bar and the popover.
+///
+/// Readings arrive two ways. The system pushes thermal state, memory pressure, power source
+/// and volume changes, and those are applied as they come. CPU, GPU, temperature and memory
+/// figures exist only as counters to read, so they are sampled, and only while something
+/// shows them: every 2 seconds while the popover is open, every 10 while it is closed and a
+/// threshold is switched on (reading just the parts those thresholds need), and never
+/// while the displays are asleep.
+@Observable
+final class VitalsStore {
+    private(set) var cpu: CPULoad?
+    private(set) var gpu: GPULoad?
+    private(set) var memory: MemoryState?
+    private(set) var memoryPressure = MemoryPressure.current
+    private(set) var temperatures: Temperatures?
+    private(set) var fans: [Fan] = []
+    private(set) var systemWatts: Double?
+    private(set) var disks: [Disk] = []
+    private(set) var battery: Battery?
+    private(set) var apps: AppReport?
+    private(set) var thermalState = ThermalState.current
+    /// The readings sustained past their limits, which the menu bar spells out.
+    private(set) var pastLimit: [Reading] = []
+
+    private(set) var cpuHistory = History()
+    private(set) var gpuHistory = History()
+    private(set) var memoryHistory = History()
+    private(set) var temperatureHistory = History()
+
+    @ObservationIgnored private let sampler = Sampler()
+    @ObservationIgnored private unowned let settings: SettingsStore
+    @ObservationIgnored private var tracker = LimitTracker()
+    @ObservationIgnored private var viewers = 0
+    @ObservationIgnored private var areDisplaysAwake = true
+    @ObservationIgnored private var running: Cadence?
+    @ObservationIgnored private var loop: Task<Void, Never>?
+    @ObservationIgnored private var listeners: [Task<Void, Never>] = []
+
+    private static let log = Logger(subsystem: "glass.kagerou.fluorescein", category: "sampling")
+
+    private enum Cadence: String {
+        /// The popover is open.
+        case viewing
+        /// Only the menu bar is showing, and a threshold needs watching.
+        case watching
+
+        var interval: Duration {
+            switch self {
+            case .viewing: .seconds(2)
+            // Low Power Mode is the user asking for less background work.
+            case .watching: ProcessInfo.processInfo.isLowPowerModeEnabled ? .seconds(30) : .seconds(10)
+            }
+        }
+
+        /// Slack the system may use to fire the timer together with other wakeups.
+        var tolerance: Duration {
+            switch self {
+            case .viewing: .milliseconds(200)
+            case .watching: .seconds(2)
+            }
+        }
+    }
+
+    init(settings: SettingsStore) {
+        self.settings = settings
+        listen()
+    }
+
+    isolated deinit {
+        loop?.cancel()
+        listeners.forEach { $0.cancel() }
+    }
+
+    // MARK: - Intents
+
+    /// A view showing live readings appeared.
+    func beginViewing() {
+        viewers += 1
+        reschedule()
+    }
+
+    /// A view showing live readings went away.
+    func endViewing() {
+        viewers = max(0, viewers - 1)
+        reschedule()
+    }
+
+    // MARK: - Pushed changes
+
+    private func listen() {
+        listeners = [
+            Task(name: "Thermal state") { [weak self] in
+                for await state in SystemEvents.thermalStates() {
+                    self?.assign(\.thermalState, state)
+                }
+            },
+            Task(name: "Memory pressure") { [weak self] in
+                for await level in SystemEvents.memoryPressureLevels() {
+                    self?.assign(\.memoryPressure, level)
+                }
+            },
+            Task(name: "Power source") { [weak self] in
+                // The first read finds out whether this Mac has a battery at all.
+                await self?.refresh(.battery)
+                for await _ in SystemEvents.powerSourceChanges() {
+                    await self?.refresh(.battery)
+                }
+            },
+            Task(name: "Volumes") { [weak self] in
+                for await _ in WorkspaceEvents.volumeChanges() {
+                    await self?.volumesChanged()
+                }
+            },
+            Task(name: "Display sleep") { [weak self] in
+                for await isAwake in WorkspaceEvents.displayWakefulness() {
+                    self?.areDisplaysAwake = isAwake
+                    self?.reschedule()
+                }
+            },
+            Task(name: "Threshold changes") { [weak self, settings] in
+                for await current in Observations({ settings.settings }) {
+                    self?.thresholdsChanged(current)
+                }
+            },
+        ]
+    }
+
+    private func thresholdsChanged(_ settings: Settings) {
+        assign(\.pastLimit, tracker.readings(settings).map(\.displayed))
+        reschedule()
+    }
+
+    private func volumesChanged() async {
+        await sampler.invalidateDisks()
+        if running != nil {
+            await refresh(.disks)
+        }
+    }
+
+    /// Reads `scope` once, outside the sampling loop.
+    private func refresh(_ scope: Scope) async {
+        await apply(sampler.sample(scope), scope: scope)
+    }
+
+    // MARK: - Sampling
+
+    private var cadence: Cadence? {
+        guard areDisplaysAwake else { return nil }
+        if viewers > 0 { return .viewing }
+        return settings.settings.enabledMetrics.isEmpty ? nil : .watching
+    }
+
+    private func scope(for cadence: Cadence) -> Scope {
+        switch cadence {
+        case .viewing:
+            [.cpu, .gpu, .memory, .temperatures, .fans, .power, .disks, .apps]
+        case .watching:
+            settings.settings.enabledMetrics.reduce(into: Scope()) { $0.formUnion(Scope(for: $1)) }
+        }
+    }
+
+    /// Starts, stops or re-paces the sampling loop to match who is looking.
+    private func reschedule() {
+        let wanted = cadence
+        guard wanted != running else { return }
+        running = wanted
+        Self.log.debug("Sampling: \(wanted?.rawValue ?? "stopped", privacy: .public)")
+        loop?.cancel()
+        loop = wanted.map { cadence in
+            Task(name: "Vitals sampling") { [weak self] in
+                var isFirst = true
+                while !Task.isCancelled {
+                    guard let pause = await self?.step(cadence, isFirst: isFirst) else { return }
+                    isFirst = false
+                    try? await Task.sleep(for: pause, tolerance: cadence.tolerance)
+                }
+            }
+        }
+    }
+
+    /// Takes one sample and returns how long to wait before the next.
+    private func step(_ cadence: Cadence, isFirst: Bool) async -> Duration {
+        let scope = scope(for: cadence)
+        let vitals = await sampler.sample(scope)
+        guard !Task.isCancelled else { return .zero }
+        apply(vitals, scope: scope)
+        // App loads need two reads; a short first wait fills the list soon after opening.
+        return isFirst && cadence == .viewing ? .milliseconds(600) : cadence.interval
+    }
+
+    private func apply(_ vitals: Vitals, scope: Scope) {
+        let time = vitals.timestamp.timeIntervalSinceReferenceDate
+        if let cpu = vitals.cpu {
+            assign(\.cpu, cpu)
+            cpuHistory.append(cpu.usage, at: time)
+        }
+        if let gpu = vitals.gpu {
+            assign(\.gpu, gpu)
+            gpuHistory.append(gpu.usage, at: time)
+        }
+        if let memory = vitals.memory {
+            assign(\.memory, memory)
+            assign(\.memoryPressure, memory.pressure)
+            memoryHistory.append(memory.usage, at: time)
+        }
+        if let temperatures = vitals.temperatures {
+            assign(\.temperatures, temperatures)
+            if let cpu = temperatures.cpu {
+                temperatureHistory.append(cpu, at: time)
+            }
+        }
+        if let fans = vitals.fans { assign(\.fans, fans) }
+        if let watts = vitals.systemWatts { assign(\.systemWatts, watts) }
+        if let disks = vitals.disks { assign(\.disks, disks) }
+        if let apps = vitals.apps { assign(\.apps, apps) }
+        if scope.contains(.battery) { assign(\.battery, vitals.battery) }
+        assign(\.thermalState, vitals.thermalState)
+        assign(\.pastLimit, tracker.update(with: vitals, settings: settings.settings).map(\.displayed))
+    }
+
+    /// Writes an observed property only when the value differs, so a sample that changes
+    /// nothing redraws nothing.
+    private func assign<Value: Equatable>(_ keyPath: ReferenceWritableKeyPath<VitalsStore, Value>, _ value: Value) {
+        if self[keyPath: keyPath] != value {
+            self[keyPath: keyPath] = value
+        }
+    }
+}
+
+// MARK: - History
+
+/// The last two minutes of one reading, for a sparkline.
+struct History: Equatable {
+    struct Point: Equatable {
+        var time: TimeInterval
+        var value: Double
+    }
+
+    static let window: TimeInterval = 120
+
+    private(set) var points: [Point] = []
+
+    mutating func append(_ value: Double, at time: TimeInterval) {
+        points.append(Point(time: time, value: value))
+        // Keep one point older than the window, so the line reaches the left edge.
+        let firstInside = points.firstIndex { $0.time >= time - Self.window } ?? points.endIndex
+        if firstInside > 1 {
+            points.removeFirst(firstInside - 1)
+        }
+    }
+}
+
+private extension Reading {
+    /// The reading at the precision the menu bar shows, so a change below it redraws nothing.
+    var displayed: Reading {
+        Reading(metric: metric, value: value.rounded(), limit: limit)
+    }
+}
