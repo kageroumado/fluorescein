@@ -147,6 +147,15 @@ struct DiagnosisTests {
         #expect(Remedy.quit(pid: 42, name: "Refrax", bundleID: "website.refrax.browser").command == "osascript -e 'tell application id \"website.refrax.browser\" to quit'")
         #expect(Remedy.quit(pid: 42, name: "node", bundleID: nil).command == "kill 42")
     }
+
+    @Test
+    func `a bundle identifier that is not A plain name never reaches the command`() {
+        let hostile = [#"x" to quit' ; touch /tmp/owned ; '"#, "a b", "a;b", "a$(id)", "a`id`", "a'b", "", "com.exämple.app"]
+        for identifier in hostile {
+            #expect(Remedy.quit(pid: 42, name: "App", bundleID: identifier).command == "kill 42")
+        }
+        #expect(Remedy.isPlainIdentifier("com.example.My-App2"))
+    }
 }
 
 struct ProcessTests {

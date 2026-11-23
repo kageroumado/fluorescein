@@ -55,11 +55,27 @@ public enum Remedy: Encodable, Sendable, Hashable {
     public var command: String {
         switch self {
         case let .quit(pid, _, bundleID):
-            bundleID.map { "osascript -e 'tell application id \"\($0)\" to quit'" } ?? "kill \(pid)"
+            // The identifier is whatever an app's Info.plist declares, and this string is
+            // meant to be pasted into a shell. Only a plain reverse-DNS name is let through.
+            bundleID.flatMap { Self.isPlainIdentifier($0) ? "osascript -e 'tell application id \"\($0)\" to quit'" : nil }
+                ?? "kill \(pid)"
         case .shutDownSimulators:
             "xcrun simctl shutdown all"
         case .openStorageSettings:
             "open 'x-apple.systempreferences:com.apple.settings.Storage'"
+        }
+    }
+
+    /// Whether a bundle identifier is made only of letters, digits, dots and hyphens.
+    static func isPlainIdentifier(_ identifier: String) -> Bool {
+        !identifier.isEmpty && identifier.utf8.allSatisfy { byte in
+            switch byte {
+            case UInt8(ascii: "a") ... UInt8(ascii: "z"), UInt8(ascii: "A") ... UInt8(ascii: "Z"),
+                 UInt8(ascii: "0") ... UInt8(ascii: "9"), UInt8(ascii: "."), UInt8(ascii: "-"):
+                true
+            default:
+                false
+            }
         }
     }
 

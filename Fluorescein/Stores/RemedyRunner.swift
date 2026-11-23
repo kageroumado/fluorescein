@@ -14,7 +14,7 @@ enum RemedyRunner {
                 kill(pid, SIGTERM)
             }
         case .shutDownSimulators:
-            await shell(remedy.command)
+            await run("/usr/bin/xcrun", ["simctl", "shutdown", "all"])
         case .openStorageSettings:
             if let url = URL(string: "x-apple.systempreferences:com.apple.settings.Storage") {
                 NSWorkspace.shared.open(url)
@@ -22,12 +22,13 @@ enum RemedyRunner {
         }
     }
 
-    /// Runs a command through the shell and waits for it, off the main actor.
+    /// Runs a program with fixed arguments and waits for it, off the main actor. No shell
+    /// is involved, so nothing in a finding can be read as a command.
     @concurrent
-    private static func shell(_ command: String) async {
+    private static func run(_ executable: String, _ arguments: [String]) async {
         let process = Process()
-        process.executableURL = URL(filePath: "/bin/sh")
-        process.arguments = ["-c", command]
+        process.executableURL = URL(filePath: executable)
+        process.arguments = arguments
         process.standardOutput = FileHandle.nullDevice
         process.standardError = FileHandle.nullDevice
         guard (try? process.run()) != nil else { return }
