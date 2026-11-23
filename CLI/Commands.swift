@@ -7,11 +7,14 @@ struct Report: Encodable {
     let vitals: Vitals
     /// The readings past their limits, as the thresholds stand.
     let pastLimit: [Reading]
+    /// What is wrong, most serious first, each with its fix as a shell command.
+    let findings: [Finding]
 
     init(_ vitals: Vitals, settings: Settings) {
         model = Host.model
         self.vitals = vitals
         pastLimit = vitals.readingsPastLimit(settings)
+        findings = Diagnostician.findings(in: vitals)
     }
 }
 
@@ -35,7 +38,26 @@ enum StatusCommand {
             try Output.json(report)
         } else {
             try report.vitals.summaryLines(pastLimit: report.pastLimit).forEach(Output.line)
+            try Output.findingLines(report.findings).forEach(Output.line)
         }
+    }
+}
+
+enum DiagnoseCommand {
+    static func run(_ arguments: Arguments) async throws {
+        let json = arguments.flag("--json")
+        let interval = try arguments.interval(default: 1)
+        try arguments.finish()
+
+        let findings = try await Diagnostician.findings(in: Sampler().measure(.everything, over: interval))
+        if json {
+            try Output.json(findings)
+        } else if findings.isEmpty {
+            try Output.line("Nothing is wrong.")
+        } else {
+            try Output.findingLines(findings).dropFirst().forEach(Output.line)
+        }
+        exit(findings.contains { $0.severity >= .warning } ? 1 : 0)
     }
 }
 

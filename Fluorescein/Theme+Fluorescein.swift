@@ -33,3 +33,13 @@ extension MemoryPressure {
         }
     }
 }
+
+extension Finding.Severity {
+    var tint: Color {
+        switch self {
+        case .notice: Theme.dye
+        case .warning: Theme.warn
+        case .critical: Theme.critical
+        }
+    }
+}

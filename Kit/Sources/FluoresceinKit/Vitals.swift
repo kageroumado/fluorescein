@@ -242,21 +242,62 @@ public struct Battery: Codable, Sendable, Equatable {
 
 /// An app and every process it is responsible for, added together.
 public struct AppLoad: Codable, Sendable, Equatable, Identifiable {
-    /// The responsible process.
+    /// The process to address: the app itself, or the busiest member of a family.
     public var pid: Int32
+    /// The name people know it by.
     public var name: String
-    /// The app bundle on disk, when the process belongs to one.
+    /// The app bundle whose icon stands for it, when it has one.
     public var bundlePath: String?
+    /// An installed app whose icon stands for it, for families with no bundle of their own.
+    public var iconBundleID: String?
+    /// The SF Symbol that stands for it where no app icon does.
+    public var symbol: String?
+    /// One sentence on what it is, for names that don't explain themselves.
+    public var about: String?
+    /// How many instances are running, with their noun: 4 simulated devices.
+    public var instances: Instances?
     /// CPU time used between two samples, as a percentage of one core.
     public var cpu: Double
-    /// Physical memory footprint in bytes.
+    /// Memory in bytes: the physical footprint, or resident size for system processes.
     public var memory: UInt64
     public var processCount: Int
     /// The member process using the most CPU, when it goes by another name than the app.
     public var busiestProcess: String?
+    /// Part of macOS, or owned by another user.
+    public var isSystem: Bool
+    /// Work macOS schedules for itself and finishes without help.
+    public var endsByItself: Bool
+    /// The fix that fits it better than quitting a process.
+    var fix: Remedy?
 
     public var id: Int32 {
         pid
+    }
+
+    public struct Instances: Codable, Sendable, Equatable {
+        public var count: Int
+        public var noun: String
+
+        /// `4 devices`, `1 device`.
+        public var phrase: String {
+            "\(count) \(noun)\(count == 1 ? "" : "s")"
+        }
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case pid
+        case name
+        case bundlePath
+        case iconBundleID
+        case symbol
+        case about
+        case instances
+        case cpu
+        case memory
+        case processCount
+        case busiestProcess
+        case isSystem
+        case endsByItself
     }
 }
 

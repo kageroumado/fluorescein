@@ -172,56 +172,43 @@ extension Metric {
 /// inside it by the clear margin, so a one-sample spike or a value hovering at the limit
 /// changes nothing.
 public struct LimitTracker: Sendable {
-    private var active: Set<Metric> = []
-    private var streaks: [Metric: Int] = [:]
+    private var steady = Steadier<Metric>()
     private var lastValues: [Metric: Double] = [:]
-
-    private static let samplesToChange = 2
 
     public init() {}
 
     /// Feeds one sample and returns the readings that now count as over their limit.
     public mutating func update(with vitals: Vitals, settings: Settings) -> [Reading] {
         for metric in Metric.allCases {
-            guard let value = vitals.value(of: metric) else { continue }
-            lastValues[metric] = value
-            guard settings[metric].isEnabled else {
-                active.remove(metric)
-                streaks[metric] = 0
-                continue
-            }
-            let limit = settings[metric].limit
-            let isChanging = active.contains(metric)
-                ? metric.isClear(of: limit, value: value)
-                : metric.isPast(limit, value: value)
-            guard isChanging else {
-                streaks[metric] = 0
-                continue
-            }
-            let streak = (streaks[metric] ?? 0) + 1
-            if streak >= Self.samplesToChange {
-                streaks[metric] = 0
-                if active.contains(metric) { active.remove(metric) } else { active.insert(metric) }
-            } else {
-                streaks[metric] = streak
+            if let value = vitals.value(of: metric) {
+                lastValues[metric] = value
             }
         }
+        // A metric counts as over until it is clear of its limit by the margin; one the
+        // sample doesn't carry is reported as it stands.
+        let over = Metric.allCases.filter { metric in
+            guard settings[metric].isEnabled, let value = lastValues[metric] else { return false }
+            guard vitals.value(of: metric) != nil else { return steady.items.contains(metric) }
+            let limit = settings[metric].limit
+            return steady.items.contains(metric) ? !metric.isClear(of: limit, value: value) : metric.isPast(limit, value: value)
+        }
+        steady.update(Set(over))
         return current(settings)
     }
 
     /// The readings under changed settings, without a new sample: a metric whose threshold
     /// was switched off, or moved clear of its last value, stops counting at once.
     public mutating func readings(_ settings: Settings) -> [Reading] {
-        active = active.filter { metric in
-            guard settings[metric].isEnabled, let value = lastValues[metric] else { return false }
-            return !metric.isClear(of: settings[metric].limit, value: value)
+        steady.remove { metric in
+            guard settings[metric].isEnabled, let value = lastValues[metric] else { return true }
+            return metric.isClear(of: settings[metric].limit, value: value)
         }
         return current(settings)
     }
 
     private func current(_ settings: Settings) -> [Reading] {
         Metric.allCases.compactMap { metric in
-            guard active.contains(metric), let value = lastValues[metric] else { return nil }
+            guard steady.items.contains(metric), let value = lastValues[metric] else { return nil }
             return Reading(metric: metric, value: value, limit: settings[metric].limit)
         }
     }

@@ -26,6 +26,8 @@ final class VitalsStore {
     private(set) var thermalState = ThermalState.current
     /// The readings sustained past their limits, which the menu bar spells out.
     private(set) var pastLimit: [Reading] = []
+    /// What is wrong with the Mac right now, most serious first.
+    private(set) var findings: [Finding] = []
 
     private(set) var cpuHistory = History()
     private(set) var gpuHistory = History()
@@ -35,6 +37,7 @@ final class VitalsStore {
     @ObservationIgnored private let sampler = Sampler()
     @ObservationIgnored private unowned let settings: SettingsStore
     @ObservationIgnored private var tracker = LimitTracker()
+    @ObservationIgnored private var steadyFindings = Steadier<String>()
     @ObservationIgnored private var viewers = 0
     @ObservationIgnored private var areDisplaysAwake = true
     @ObservationIgnored private var running: Cadence?
@@ -88,6 +91,15 @@ final class VitalsStore {
     func endViewing() {
         viewers = max(0, viewers - 1)
         reschedule()
+    }
+
+    /// Carries out a finding's fix, then reads the machine again so the popover shows
+    /// whether it worked.
+    func apply(_ remedy: Remedy) async {
+        await RemedyRunner.run(remedy)
+        guard let cadence = running else { return }
+        try? await Task.sleep(for: .seconds(1))
+        await refresh(scope(for: cadence))
     }
 
     // MARK: - Pushed changes
@@ -194,6 +206,21 @@ final class VitalsStore {
     }
 
     private func apply(_ vitals: Vitals, scope: Scope) {
+        record(vitals)
+        if let fans = vitals.fans { assign(\.fans, fans) }
+        if let watts = vitals.systemWatts { assign(\.systemWatts, watts) }
+        if let disks = vitals.disks { assign(\.disks, disks) }
+        if let apps = vitals.apps { assign(\.apps, apps) }
+        if scope.contains(.battery) { assign(\.battery, vitals.battery) }
+        assign(\.thermalState, vitals.thermalState)
+        assign(\.pastLimit, tracker.update(with: vitals, settings: settings.settings).map(\.displayed))
+        if scope.contains(.apps) {
+            diagnose(vitals)
+        }
+    }
+
+    /// Takes in the four readings that are also drawn as sparklines.
+    private func record(_ vitals: Vitals) {
         let time = vitals.timestamp.timeIntervalSinceReferenceDate
         if let cpu = vitals.cpu {
             assign(\.cpu, cpu)
@@ -214,13 +241,16 @@ final class VitalsStore {
                 temperatureHistory.append(cpu, at: time)
             }
         }
-        if let fans = vitals.fans { assign(\.fans, fans) }
-        if let watts = vitals.systemWatts { assign(\.systemWatts, watts) }
-        if let disks = vitals.disks { assign(\.disks, disks) }
-        if let apps = vitals.apps { assign(\.apps, apps) }
-        if scope.contains(.battery) { assign(\.battery, vitals.battery) }
-        assign(\.thermalState, vitals.thermalState)
-        assign(\.pastLimit, tracker.update(with: vitals, settings: settings.settings).map(\.displayed))
+    }
+
+    /// Findings come and go only after two samples agree, so one odd reading neither
+    /// raises an alarm nor dismisses one.
+    private func diagnose(_ vitals: Vitals) {
+        let found = Diagnostician.findings(in: vitals)
+        let steady = steadyFindings.update(Set(found.map(\.id)))
+        // A finding on its way out is kept as it last read.
+        let leaving = findings.filter { finding in steady.contains(finding.id) && !found.contains { $0.id == finding.id } }
+        assign(\.findings, found.filter { steady.contains($0.id) } + leaving)
     }
 
     /// Writes an observed property only when the value differs, so a sample that changes

@@ -85,14 +85,17 @@ private struct AppRow: View {
         .font(.callout)
         .monospacedDigit()
         .padding(.horizontal, Theme.Space.md)
+        .contentShape(.rect)
+        .help(app.about ?? "")
         .accessibilityElement(children: .combine)
     }
 
-    /// The app, followed by the helper doing the work when there is room for both.
+    /// The app, followed by what it is running when there is room for both: how many
+    /// instances, or the helper doing the work.
     @ViewBuilder private var name: some View {
-        if let helper = app.busiestProcess {
+        if let aside = app.instances?.phrase ?? app.busiestProcess {
             ViewThatFits(in: .horizontal) {
-                Text("\(Text(app.name)) \(Text(helper).foregroundStyle(.secondary))")
+                Text("\(Text(app.name)) \(Text(aside).foregroundStyle(.secondary))")
                 Text(app.name)
             }
         } else {
@@ -101,29 +104,29 @@ private struct AppRow: View {
     }
 
     @ViewBuilder private var icon: some View {
-        if let path = app.bundlePath {
-            Image(nsImage: AppIcons.icon(forBundleAt: path))
+        if let image = AppIcons.icon(for: app) {
+            Image(nsImage: image)
                 .resizable()
         } else {
-            Image(systemName: "terminal")
+            Image(systemName: app.symbol ?? (app.isSystem ? "gearshape" : "terminal"))
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
     }
 }
 
-/// CPU used outside the listed apps: the system's own processes and ones too short-lived
-/// to measure.
+/// CPU used by processes that started and finished between two samples, which is how
+/// builds and scripts run.
 private struct OtherRow: View {
     let cpu: Double
 
     var body: some View {
         HStack(spacing: Theme.Space.sm) {
-            Image(systemName: "gearshape.2")
+            Image(systemName: "bolt")
                 .font(.caption)
                 .frame(width: Columns.iconSize, height: Columns.iconSize)
                 .accessibilityHidden(true)
-            Text("System and short tasks")
+            Text("Short-lived tasks")
                 .lineLimit(1)
             Spacer(minLength: 0)
             Text(Format.percent(cpu))
@@ -137,14 +140,26 @@ private struct OtherRow: View {
     }
 }
 
-/// App icons by bundle path. Looking one up reads the bundle, so each is fetched once.
+/// App icons, by bundle path or by the bundle identifier of the app that stands for a
+/// process family. Looking one up asks Launch Services and reads the bundle, so each is
+/// fetched once.
 private enum AppIcons {
     private static let cache = NSCache<NSString, NSImage>()
+    /// Bundle identifiers already resolved; nil for apps that aren't installed.
+    private static var locations: [String: String?] = [:]
 
-    static func icon(forBundleAt path: String) -> NSImage {
+    static func icon(for app: AppLoad) -> NSImage? {
+        guard let path = app.bundlePath ?? app.iconBundleID.flatMap(location) else { return nil }
         if let cached = cache.object(forKey: path as NSString) { return cached }
         let icon = NSWorkspace.shared.icon(forFile: path)
         cache.setObject(icon, forKey: path as NSString)
         return icon
+    }
+
+    private static func location(ofBundleID identifier: String) -> String? {
+        if let known = locations[identifier] { return known }
+        let path = NSWorkspace.shared.urlForApplication(withBundleIdentifier: identifier)?.path
+        locations[identifier] = path
+        return path
     }
 }

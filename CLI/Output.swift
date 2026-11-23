@@ -40,6 +40,14 @@ enum Output {
         return "\(reading.metric.rawValue) \(limit(reading.value, of: reading.metric)) (\(comparison) \(limit(reading.limit, of: reading.metric)))"
     }
 
+    /// Each finding as its title, its evidence, and the command that fixes it.
+    static func findingLines(_ findings: [Finding]) -> [String] {
+        findings.flatMap { finding in
+            ["", "\(finding.severity.rawValue.uppercased())  \(finding.title)", "  \(finding.detail)"]
+                + (finding.remedy.map { ["  Fix: \($0.command)"] } ?? [])
+        }
+    }
+
     static func pad(_ text: String, _ width: Int) -> String {
         text.count >= width ? text : text + String(repeating: " ", count: width - text.count)
     }
@@ -119,11 +127,11 @@ extension Vitals {
 extension AppReport {
     func lines(byMemory: Bool) -> [String] {
         var lines = (byMemory ? self.byMemory : byCPU).map { app in
-            let name = app.busiestProcess.map { "\(app.name) (\($0))" } ?? app.name
+            let name = (app.instances?.phrase ?? app.busiestProcess).map { "\(app.name) (\($0))" } ?? app.name
             return "  \(Output.padLeft(Format.percent(app.cpu), 5))  \(Output.padLeft(Format.memory(app.memory), 9))  \(name)"
         }
         if !byMemory, let otherCPU, otherCPU >= 1 {
-            lines.append("  \(Output.padLeft(Format.percent(otherCPU), 5))  \(Output.padLeft("", 9))  system and short-lived processes")
+            lines.append("  \(Output.padLeft(Format.percent(otherCPU), 5))  \(Output.padLeft("", 9))  short-lived tasks")
         }
         return lines
     }
