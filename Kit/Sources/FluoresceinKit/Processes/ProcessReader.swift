@@ -105,6 +105,11 @@ struct ProcessReader {
         )
     }
 
+    /// Forgets that the helper was unreachable.
+    func retryHelper() {
+        helper.retry()
+    }
+
     /// Adds one process to its owner's totals.
     private mutating func count(_ sample: ProcessSample, into tally: inout Tally) {
         let pid = sample.pid

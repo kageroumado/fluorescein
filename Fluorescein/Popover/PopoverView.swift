@@ -13,6 +13,7 @@ struct PopoverView: View {
             VStack(alignment: .leading, spacing: Theme.Space.md) {
                 PopoverHeader("Fluorescein")
                 Diagnosis()
+                HelperOffer()
                 GaugeGrid()
                 AppList()
                 DetailCard()
@@ -196,6 +197,62 @@ private extension Metric {
         case .gpuTemperature: "GPU"
         case .diskFree: "Disk"
         }
+    }
+}
+
+// MARK: - Helper offer
+
+/// Offers the privileged helper until it is on or declined, and points at System Settings
+/// while macOS waits for the user to allow it.
+private struct HelperOffer: View {
+    @Environment(HelperStore.self) private var helper
+
+    var body: some View {
+        switch helper.state {
+        case .off where !helper.isOfferDeclined:
+            card(
+                title: "See what macOS itself is doing",
+                detail: helper.failure
+                    ?? "A helper reads system processes and what every app writes to disk, which need administrator rights. It can change nothing.",
+            ) {
+                Button { helper.turnOn() } label: {
+                    Text("Turn On").fontWeight(.semibold).foregroundStyle(Color(.onDye))
+                }
+                .buttonStyle(.footerChipProminent)
+                Button("Not Now") { helper.declineOffer() }
+                    .buttonStyle(.footerChip)
+            }
+        case .awaitingApproval:
+            card(
+                title: "Allow the helper in System Settings",
+                detail: "Under Login Items & Extensions, switch on Fluorescein.",
+            ) {
+                Button { helper.openLoginItems() } label: {
+                    Text("Open Login Items").fontWeight(.semibold).foregroundStyle(Color(.onDye))
+                }
+                .buttonStyle(.footerChipProminent)
+            }
+        default:
+            EmptyView()
+        }
+    }
+
+    private func card(title: String, detail: String, @ViewBuilder buttons: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: Theme.Space.xs) {
+            Text(title)
+                .font(.system(.body, design: .rounded).weight(.semibold))
+            Text(detail)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+            HStack(spacing: Theme.Space.sm) {
+                buttons()
+            }
+            .padding(.top, Theme.Space.xs)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(Theme.Space.md)
+        .glassCard()
     }
 }
 

@@ -35,6 +35,11 @@ final class HelperClient {
         return nil
     }
 
+    /// Lets the next request go through at once, for when the helper has just appeared.
+    func retry() {
+        retryAfter = nil
+    }
+
     private func connected() throws -> XPCSession {
         if let session { return session }
         // Only this team's helper, by name, is accepted as the other end.

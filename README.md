@@ -42,7 +42,7 @@ fluorescein set gpu-temperature off
 
 ## The helper
 
-A launch daemon, installed from Settings and approved in System Settings › Login Items & Extensions. It runs as root because the kernel gives another user's process counters to root alone.
+A launch daemon. The popover offers it until it is turned on or declined (Settings has the same switch); macOS then lists Fluorescein under System Settings › Login Items & Extensions, where the user allows it. The app re-reads the helper's standing each time the popover opens and starts using it at once. It runs as root because the kernel gives another user's process counters to root alone.
 
 - **One request:** "the counters of these pids". A pid is only ever looked up; nothing in a request reaches a file, a shell or another process. There is no request that writes, kills or runs anything.
 - **Who it answers:** the system drops connections from outside the signing team before the helper sees them (`XPCListener(service:requirement:)`), and each message must come from the app or the tool by signing identifier (`senderSatisfies`). Anyone else gets an empty reply. The client in turn accepts only this team's helper.

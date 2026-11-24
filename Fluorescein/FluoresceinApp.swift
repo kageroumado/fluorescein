@@ -6,14 +6,17 @@ struct FluoresceinApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var settings: SettingsStore
     @State private var vitals: VitalsStore
+    @State private var helper: HelperStore
 
     init() {
         let settings = SettingsStore()
         _settings = State(initialValue: settings)
-        let vitals = VitalsStore(settings: settings)
+        let helper = HelperStore()
+        _helper = State(initialValue: helper)
+        let vitals = VitalsStore(settings: settings, helper: helper)
         _vitals = State(initialValue: vitals)
         #if DEBUG
-            AppDelegate.stagedVitals = vitals
+            AppDelegate.stagedStores = (vitals, helper)
         #endif
     }
 
@@ -21,6 +24,7 @@ struct FluoresceinApp: App {
         MenuBarExtra {
             PopoverView()
                 .environment(vitals)
+                .environment(helper)
         } label: {
             MenuBarLabel(store: vitals)
         }
@@ -29,14 +33,15 @@ struct FluoresceinApp: App {
         Settings {
             SettingsView()
                 .environment(settings)
+                .environment(helper)
         }
     }
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
     #if DEBUG
-        /// The live store, for the screenshot stage.
-        static var stagedVitals: VitalsStore?
+        /// The live stores, for the screenshot stage.
+        static var stagedStores: (vitals: VitalsStore, helper: HelperStore)?
     #endif
 
     func applicationDidFinishLaunching(_: Notification) {
@@ -52,8 +57,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         others.forEach { $0.terminate() }
 
         #if DEBUG
-            if let vitals = Self.stagedVitals {
-                Stage.presentIfAsked(vitals: vitals)
+            if let stores = Self.stagedStores {
+                Stage.presentIfAsked(vitals: stores.vitals, helper: stores.helper)
             }
         #endif
     }

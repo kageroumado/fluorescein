@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		05DE3F67A84275592DD3AAD5 /* HelperStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = D67D0F2AACF951D962189D81 /* HelperStore.swift */; };
 		0898E31C0D71F721CADDD3DA /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = F47906D7A7D7CE0C45975593 /* main.swift */; };
 		1855A65DA6ED142BF9AE0946 /* Sparkline.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B936B7D152FFBB1D154E10B /* Sparkline.swift */; };
 		3200466C3A8107E0F02DF904 /* fluorescein-cli in Embed Dependencies */ = {isa = PBXBuildFile; fileRef = 099D2B7418244CE8D80FBE3B /* fluorescein-cli */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
@@ -114,6 +115,7 @@
 		B0C31544DEF24813DBC78F9C /* Commands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Commands.swift; sourceTree = "<group>"; };
 		B9CC9AFA6045D156F84665C8 /* Fluorescein.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = Fluorescein.icon; sourceTree = "<group>"; };
 		CE0055BD1176D58FC548EA8B /* PopoverView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PopoverView.swift; sourceTree = "<group>"; };
+		D67D0F2AACF951D962189D81 /* HelperStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HelperStore.swift; sourceTree = "<group>"; };
 		DEBE9F0076200D8397135EF2 /* HelperRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HelperRow.swift; sourceTree = "<group>"; };
 		F1665F2407A31F45FE39673B /* Theme+Fluorescein.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Theme+Fluorescein.swift"; sourceTree = "<group>"; };
 		F47906D7A7D7CE0C45975593 /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
@@ -253,6 +255,7 @@
 		EF6AFAC9BBC8937DFF3F9A19 /* Stores */ = {
 			isa = PBXGroup;
 			children = (
+				D67D0F2AACF951D962189D81 /* HelperStore.swift */,
 				59C6BF5114B941D1C1B4F1DA /* RemedyRunner.swift */,
 				59457A2B2FB81E618FBA5FA1 /* SettingsStore.swift */,
 				6F0BB5AB77CA20D90F741405 /* VitalsStore.swift */,
@@ -398,6 +401,7 @@
 				4C982FFB93689CD54CC47F61 /* GaugeGrid.swift in Sources */,
 				D64059F9B76CE24923B33835 /* Glyph.swift in Sources */,
 				FFD127CD5FE863E29FF640A0 /* HelperRow.swift in Sources */,
+				05DE3F67A84275592DD3AAD5 /* HelperStore.swift in Sources */,
 				993621A9E659791680CC2253 /* MenuBarLabel.swift in Sources */,
 				821E23A44A3689F5279124F3 /* PopoverView.swift in Sources */,
 				E79EF756E3802BD97CEBB236 /* RemedyRunner.swift in Sources */,

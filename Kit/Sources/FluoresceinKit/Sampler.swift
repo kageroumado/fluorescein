@@ -102,6 +102,12 @@ public actor Sampler {
         }
     }
 
+    /// Has the next app reading try the privileged helper again, for when it has just been
+    /// installed.
+    public func retryHelper() {
+        processes.retryHelper()
+    }
+
     /// Makes the next disk reading fresh, for when a volume was mounted or removed.
     public func invalidateDisks() {
         cachedDisks = nil

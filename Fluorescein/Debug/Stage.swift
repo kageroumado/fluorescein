@@ -9,11 +9,11 @@
     enum Stage {
         private static var windows: [NSWindow] = []
 
-        static func presentIfAsked(vitals: VitalsStore) {
+        static func presentIfAsked(vitals: VitalsStore, helper: HelperStore) {
             guard let directory = UserDefaults.standard.string(forKey: "FLUORESCEIN_STAGE") else { return }
             for dark in [false, true] {
                 let window = PopoverStageWindow(title: dark ? "Fluorescein stage dark" : "Fluorescein stage light", dark: dark) {
-                    PopoverView().environment(vitals)
+                    PopoverView().environment(vitals).environment(helper)
                 }
                 window.setFrameOrigin(NSPoint(x: dark ? 480 : 120, y: 160))
                 window.orderFront(nil)

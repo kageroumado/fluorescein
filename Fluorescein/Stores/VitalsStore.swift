@@ -36,6 +36,7 @@ final class VitalsStore {
 
     @ObservationIgnored private let sampler = Sampler()
     @ObservationIgnored private unowned let settings: SettingsStore
+    @ObservationIgnored private unowned let helper: HelperStore
     @ObservationIgnored private var tracker = LimitTracker()
     @ObservationIgnored private var steadyFindings = Steadier<String>()
     @ObservationIgnored private var viewers = 0
@@ -69,8 +70,9 @@ final class VitalsStore {
         }
     }
 
-    init(settings: SettingsStore) {
+    init(settings: SettingsStore, helper: HelperStore) {
         self.settings = settings
+        self.helper = helper
         listen()
     }
 
@@ -83,6 +85,8 @@ final class VitalsStore {
 
     /// A view showing live readings appeared.
     func beginViewing() {
+        // The user may have allowed the helper in System Settings since the last look.
+        helper.refresh()
         viewers += 1
         reschedule()
     }
@@ -132,6 +136,13 @@ final class VitalsStore {
                 for await isAwake in WorkspaceEvents.displayWakefulness() {
                     self?.areDisplaysAwake = isAwake
                     self?.reschedule()
+                }
+            },
+            Task(name: "Helper state") { [weak self, helper] in
+                // A helper that has just been allowed should be used at once, not when the
+                // reader next thinks to try it.
+                for await state in Observations({ helper.state }) where state == .on {
+                    await self?.sampler.retryHelper()
                 }
             },
             Task(name: "Threshold changes") { [weak self, settings] in
