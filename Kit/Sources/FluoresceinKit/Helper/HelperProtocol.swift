@@ -18,11 +18,11 @@ public enum Helper {
     static let requestLimit = 8_192
 
     /// Asks for the counters of the processes the client could not read for itself.
-    struct Request: Codable {
+    struct Request: Codable, Sendable {
         var pids: [Int32]
     }
 
-    struct Reply: Codable {
+    struct Reply: Codable, Sendable {
         var samples: [ProcessSample]
     }
 }

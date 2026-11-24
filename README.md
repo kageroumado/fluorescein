@@ -47,6 +47,7 @@ A launch daemon. The popover offers it until it is turned on or declined (Settin
 - **One request:** "the counters of these pids". A pid is only ever looked up; nothing in a request reaches a file, a shell or another process. There is no request that writes, kills or runs anything.
 - **Who it answers:** the system drops connections from outside the signing team before the helper sees them (`XPCListener(service:requirement:)`), and each message must come from the app or the tool by signing identifier (`senderSatisfies`). Anyone else gets an empty reply. The client in turn accepts only this team's helper.
 - **When it runs:** launchd starts it when a client connects, and it exits after 30 seconds with no request.
+- **It never holds the app up:** every request has a deadline of 750 ms. While the helper is starting, or if it stops answering, that sample comes from `ps` and the helper is used from the first sample after it answers.
 - **What it adds:** exact CPU and memory for every process, the kernel's own task, and bytes written to disk per process.
 
 ## Layout

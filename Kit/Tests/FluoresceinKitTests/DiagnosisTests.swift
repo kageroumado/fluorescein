@@ -4,10 +4,10 @@ import Testing
 
 private func app(
     _ name: String, cpu: Double = 0, memory: UInt64 = 0, diskWrite: Double = 0, isSystem: Bool = false,
-    endsByItself: Bool = false, fix: Remedy? = nil, instances: Int? = nil,
+    endsByItself: Bool = false, fix: Remedy? = nil, instances: Int? = nil, family: String? = nil,
 ) -> AppLoad {
     AppLoad(
-        pid: Int32(name.count + 100), name: name, bundlePath: "/nonexistent/\(name).app", iconBundleID: nil, symbol: nil,
+        pid: Int32(name.count + 100), name: name, family: family, bundlePath: "/nonexistent/\(name).app", iconBundleID: nil, symbol: nil,
         about: nil, instances: instances.map { AppLoad.Instances(count: $0, noun: "device") }, cpu: cpu, memory: memory,
         diskWrite: diskWrite, processCount: 1, busiestProcess: nil, isSystem: isSystem, endsByItself: endsByItself, fix: fix,
     )
@@ -59,6 +59,17 @@ struct DiagnosisTests {
         let finding = try #require(Diagnostician.findings(in: filling).first)
         #expect(finding.detail.contains("Emulator is writing 60 MB a second"))
         #expect(finding.remedy == .quit(pid: 108, name: "Emulator", bundleID: nil))
+    }
+
+    @Test
+    func `the kernel writing fast is reported as swapping`() throws {
+        let swapping = vitals {
+            $0.disks = [Disk(name: "Boot", path: "/", total: 500_000_000_000, free: 4_000_000_000, isBoot: true)]
+            $0.apps = AppReport(byCPU: [], byMemory: [], byDiskWrite: [app("macOS kernel", diskWrite: 90_000_000, isSystem: true, family: "kernel")])
+        }
+        let finding = try #require(Diagnostician.findings(in: swapping).first)
+        #expect(finding.detail.contains("macOS is moving memory to disk at 90 MB a second"))
+        #expect(finding.remedy == .openStorageSettings)
     }
 
     @Test
@@ -239,5 +250,6 @@ struct ProcessTests {
         #expect(ProcessReader.enclosingApp(of: "/usr/bin/ssh") == nil)
         #expect(ProcessReader.isSystemPath("/System/Library/CoreServices/Finder.app/Contents/MacOS/Finder"))
         #expect(!ProcessReader.isSystemPath("/usr/bin/python3"))
+        #expect(!ProcessReader.isSystemPath("/System/Applications/Photos.app/Contents/MacOS/Photos"))
     }
 }

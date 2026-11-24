@@ -9,8 +9,8 @@ public struct ProcessSample: Codable, Sendable {
     public var cpuTime: UInt64
     /// Memory in bytes: the physical footprint, or resident size when read through `ps`.
     public var memory: UInt64
-    /// Cumulative bytes written to disk. Zero when the source doesn't report it.
-    public var bytesWritten: UInt64 = 0
+    /// Cumulative bytes written to disk. Nil from a source that doesn't report it (`ps`).
+    public var bytesWritten: UInt64?
     /// The executable's path, or its name where it has no path (`kernel_task`). Nil when
     /// the reader should look it up itself.
     public var path: String?

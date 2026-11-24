@@ -90,9 +90,16 @@ public enum Diagnostician {
         )
         // Something writing fast right now matters more than what already fills the disk.
         if let writer = vitals.apps?.byDiskWrite.first, writer.diskWrite >= Limit.fillingDisk {
-            finding.detail = "\(Format.storage(disk.free)) free of \(Format.storage(disk.total)), and "
-                + "\(writer.name) is writing \(Format.writeRate(writer.diskWrite)). At zero, apps stall and the Mac can freeze."
-            finding.remedy = remedy(for: writer, ownPID) ?? .openStorageSettings
+            let space = "\(Format.storage(disk.free)) free of \(Format.storage(disk.total)), and "
+            if writer.family == ProcessCatalog.kernelFamily {
+                // The kernel writes this much only when it is moving memory out to swap.
+                finding.detail = space + "macOS is moving memory to disk at \(Format.writeRate(writer.diskWrite)). "
+                    + "Quitting the app that holds the most memory stops it."
+            } else {
+                finding.detail = space + "\(writer.name) is writing \(Format.writeRate(writer.diskWrite)). "
+                    + "At zero, apps stall and the Mac can freeze."
+                finding.remedy = remedy(for: writer, ownPID) ?? .openStorageSettings
+            }
         }
         return finding
     }

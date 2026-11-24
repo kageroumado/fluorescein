@@ -246,6 +246,8 @@ public struct AppLoad: Codable, Sendable, Equatable, Identifiable {
     public var pid: Int32
     /// The name people know it by.
     public var name: String
+    /// The catalogued family it belongs to, such as `simulators` or `kernel`.
+    public var family: String?
     /// The app bundle whose icon stands for it, when it has one.
     public var bundlePath: String?
     /// An installed app whose icon stands for it, for families with no bundle of their own.
@@ -289,6 +291,7 @@ public struct AppLoad: Codable, Sendable, Equatable, Identifiable {
     private enum CodingKeys: String, CodingKey {
         case pid
         case name
+        case family
         case bundlePath
         case iconBundleID
         case symbol

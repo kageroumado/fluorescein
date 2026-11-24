@@ -24,6 +24,9 @@ struct KnownProcess: Sendable {
 }
 
 enum ProcessCatalog {
+    /// The family the kernel's own task is filed under.
+    static let kernelFamily = "kernel"
+
     static func entry(forExecutable name: String) -> KnownProcess? {
         byExecutable[name]
     }
@@ -46,7 +49,7 @@ enum ProcessCatalog {
             isSystem: false,
         ),
         KnownProcess(
-            id: "kernel",
+            id: kernelFamily,
             title: "macOS kernel",
             about: "The kernel itself: drivers, the file system and memory compression. It is busiest when memory is short or a device misbehaves.",
             executables: ["kernel_task"],

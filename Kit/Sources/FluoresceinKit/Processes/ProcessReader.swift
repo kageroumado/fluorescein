@@ -39,7 +39,8 @@ struct ProcessReader {
     /// A process's cumulative counters at the previous read.
     private struct Counters {
         var cpuTime: UInt64
-        var bytesWritten: UInt64
+        /// Nil when the read came from a source without write counters.
+        var bytesWritten: UInt64?
     }
 
     /// One read's running totals.
@@ -120,8 +121,10 @@ struct ProcessReader {
             if sample.cpuTime >= before.cpuTime {
                 cpu = Double(sample.cpuTime - before.cpuTime) / Double(elapsed) * 100
             }
-            if sample.bytesWritten >= before.bytesWritten {
-                diskWrite = Double(sample.bytesWritten - before.bytesWritten) / Double(elapsed) * 1_000_000_000
+            // A rate needs the counter at both ends. After a read through `ps`, the first
+            // one through the helper has only a lifetime total to show.
+            if let written = sample.bytesWritten, let writtenBefore = before.bytesWritten, written >= writtenBefore {
+                diskWrite = Double(written - writtenBefore) / Double(elapsed) * 1_000_000_000
             }
         }
         tally.countedCPU += cpu
@@ -158,6 +161,7 @@ struct ProcessReader {
         return AppLoad(
             pid: known == nil ? leader : group.busiest?.pid ?? leader,
             name: name,
+            family: known?.id,
             bundlePath: known == nil ? bundle ?? host : nil,
             iconBundleID: known?.iconBundleID,
             symbol: known?.symbol,
@@ -215,8 +219,10 @@ struct ProcessReader {
         URL(filePath: bundlePath).deletingPathExtension().lastPathComponent
     }
 
-    /// Whether an executable ships with macOS, going by where it lives.
+    /// Whether an executable is part of macOS's own machinery, going by where it lives.
+    /// Apple's apps (Photos, Safari) live under /System too, and are apps like any other.
     static func isSystemPath(_ path: String) -> Bool {
-        ["/System/", "/usr/libexec/", "/usr/sbin/", "/sbin/"].contains { path.hasPrefix($0) }
+        guard !path.contains("/System/Applications/") else { return false }
+        return ["/System/", "/usr/libexec/", "/usr/sbin/", "/sbin/"].contains { path.hasPrefix($0) }
     }
 }

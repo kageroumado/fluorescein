@@ -20,7 +20,7 @@
         <string>glass.kagerou.fluorescein</string>
     </array>
 
-    <key>ProcessType</key>
-    <string>Background</string>
+    <!-- No ProcessType: a client is waiting on every answer, and a Background job is
+         throttled until it cannot give one on a busy Mac. It runs only while asked. -->
 </dict>
 </plist>
