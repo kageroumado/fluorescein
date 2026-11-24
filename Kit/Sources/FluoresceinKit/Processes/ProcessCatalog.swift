@@ -36,7 +36,7 @@ enum ProcessCatalog {
     static let all: [KnownProcess] = [
         KnownProcess(
             id: "simulators",
-            title: "iOS Simulators",
+            title: "iOS Simulator",
             about: "Simulated iPhones and iPads started by Xcode or an agent. Each one runs a whole copy of iOS.",
             executables: ["SimulatorTrampoline", "com.apple.CoreSimulator.CoreSimulatorService", "launchd_sim"],
             symbol: "iphone",
@@ -44,6 +44,13 @@ enum ProcessCatalog {
             countedMember: ("launchd_sim", "device"),
             fix: .shutDownSimulators,
             isSystem: false,
+        ),
+        KnownProcess(
+            id: "kernel",
+            title: "macOS kernel",
+            about: "The kernel itself: drivers, the file system and memory compression. It is busiest when memory is short or a device misbehaves.",
+            executables: ["kernel_task"],
+            symbol: "cpu",
         ),
         KnownProcess(
             id: "window-server",

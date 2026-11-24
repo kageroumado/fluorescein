@@ -29,6 +29,11 @@ targets:
     platform: macOS
     sources:
       - Fluorescein
+      - path: Helper/glass.kagerou.fluorescein.helper.plist
+        buildPhase:
+          copyFiles:
+            destination: wrapper
+            subpath: Contents/Library/LaunchDaemons
     info:
       path: Fluorescein/Info.plist
       properties:
@@ -52,6 +57,12 @@ targets:
         codeSign: true
         copy:
           destination: resources
+      - target: fluorescein-helper
+        embed: true
+        codeSign: true
+        copy:
+          destination: wrapper
+          subpath: Contents/Library/LaunchDaemons
   fluorescein-cli:
     type: tool
     platform: macOS
@@ -62,6 +73,23 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: glass.kagerou.fluorescein.cli
         PRODUCT_NAME: fluorescein
         PRODUCT_MODULE_NAME: FluoresceinCLI
+        GENERATE_INFOPLIST_FILE: "YES"
+        CREATE_INFOPLIST_SECTION_IN_BINARY: "YES"
+        SKIP_INSTALL: "YES"
+    dependencies:
+      - package: FluoresceinKit
+  fluorescein-helper:
+    type: tool
+    platform: macOS
+    sources:
+      - path: Helper
+        excludes:
+          - "*.plist"
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: glass.kagerou.fluorescein.helper
+        PRODUCT_NAME: fluorescein-helper
+        PRODUCT_MODULE_NAME: FluoresceinHelper
         GENERATE_INFOPLIST_FILE: "YES"
         CREATE_INFOPLIST_SECTION_IN_BINARY: "YES"
         SKIP_INSTALL: "YES"

@@ -3,10 +3,11 @@ import Foundation
 /// CPU time and memory of processes owned by other users: WindowServer, Spotlight, Time
 /// Machine and the rest of the system's own.
 ///
-/// The kernel gives another user's resource usage only to root, and `sysmond`, which
-/// Activity Monitor reads, turns away clients without Apple's
-/// `com.apple.sysmond.client` entitlement. `ps` is setuid root and prints the same
-/// counters, so it is asked for exactly the processes `libproc` could not read.
+/// The fallback for a Mac without the privileged helper. The kernel gives another user's
+/// resource usage only to root, and `sysmond`, which Activity Monitor reads, turns away
+/// clients without Apple's `com.apple.sysmond.client` entitlement. `ps` is setuid root and
+/// prints CPU time and resident memory, so it is asked for exactly the processes `libproc`
+/// could not read. It has no figure for disk writes and cannot see the kernel's own task.
 enum SystemProcessReader {
     static func read(_ pids: [pid_t]) -> [ProcessSample] {
         guard !pids.isEmpty else { return [] }
@@ -30,7 +31,7 @@ enum SystemProcessReader {
             return nil
         }
         // CPU time is to `ps`'s hundredth of a second; memory is resident size.
-        return ProcessSample(pid: pid, cpuTime: UInt64(seconds * 1_000_000_000), memory: kilobytes * 1_024, path: String(fields[3]), isFromPS: true)
+        return ProcessSample(pid: pid, cpuTime: UInt64(seconds * 1_000_000_000), memory: kilobytes * 1_024, path: String(fields[3]), isForeign: true)
     }
 
     /// Reads `ps`'s `[[dd-]hh:]mm:ss.ss`. Minutes run past 59 when the hours are left out.

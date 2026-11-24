@@ -16,6 +16,7 @@ struct SettingsView: View {
             }
             Section {
                 LoginItemToggle()
+                HelperRow()
             }
             Section("Command line") {
                 CommandLineToolRow()

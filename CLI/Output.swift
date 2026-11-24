@@ -97,6 +97,12 @@ extension Vitals {
         hardwareRows(row)
         if let apps, !apps.byCPU.isEmpty {
             lines += ["", "Heaviest apps"] + apps.lines(byMemory: false)
+            for writer in apps.byDiskWrite {
+                lines.append("  \(writer.name) is writing \(Format.writeRate(writer.diskWrite))")
+            }
+            if apps.systemProcesses == .ps {
+                lines.append("  System processes read through ps; install the helper in Settings for exact figures and disk writes.")
+            }
         }
         lines += ["", pastLimit.isEmpty ? "Past limit: none" : "Past limit: " + pastLimit.map(Output.reading).joined(separator: ", ")]
         return lines

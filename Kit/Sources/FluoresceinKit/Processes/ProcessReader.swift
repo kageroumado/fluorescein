@@ -6,21 +6,9 @@ import Foundation
 @_silgen_name("responsibility_get_pid_responsible_for_pid")
 private func responsiblePID(for pid: pid_t) -> pid_t
 
-/// One process's counters at one moment.
-struct ProcessSample {
-    var pid: pid_t
-    /// Cumulative CPU time in nanoseconds.
-    var cpuTime: UInt64
-    /// Memory in bytes.
-    var memory: UInt64
-    /// The executable, when the source that read the process also names it.
-    var path: String?
-    /// Read through `ps`, which marks a process owned by another user.
-    var isFromPS = false
-}
-
-/// Adds up CPU time and memory per app. This user's processes are read through `libproc`;
-/// the rest, which `libproc` refuses, through `SystemProcessReader`.
+/// Adds up CPU time, memory and disk writes per app. This user's processes are read
+/// through `libproc`. The rest, which `libproc` refuses, come from the privileged helper
+/// when it is installed and from `ps` when it is not.
 struct ProcessReader {
     /// What a process is called and which app answers for it. A process keeps both for its
     /// lifetime, so they are looked up once per pid.
@@ -40,32 +28,43 @@ struct ProcessReader {
     private struct Group {
         var cpu = 0.0
         var memory: UInt64 = 0
+        /// Bytes written to disk per second.
+        var diskWrite = 0.0
         var count = 0
         var instances = 0
         var busiest: (pid: pid_t, name: String, cpu: Double)?
-        var readByPS = false
+        var isForeign = false
     }
 
-    /// Cumulative CPU time per process at the previous read, in nanoseconds.
-    private var previousCPU: [pid_t: UInt64] = [:]
-    private var previousRead: UInt64?
-    private var identities: [pid_t: Identity] = [:]
-
-    private static let timebase: (numer: UInt64, denom: UInt64) = {
-        var info = mach_timebase_info_data_t()
-        mach_timebase_info(&info)
-        return (UInt64(info.numer), UInt64(info.denom))
-    }()
+    /// A process's cumulative counters at the previous read.
+    private struct Counters {
+        var cpuTime: UInt64
+        var bytesWritten: UInt64
+    }
 
     /// One read's running totals.
     private struct Tally {
+        /// Nanoseconds since the previous read; nil on the first.
         var elapsed: UInt64?
-        var cpuTimes: [pid_t: UInt64] = [:]
+        var counters: [pid_t: Counters] = [:]
         var groups: [Owner: Group] = [:]
         /// The responsible process each owner is named after.
         var leaders: [Owner: pid_t] = [:]
         var countedCPU = 0.0
     }
+
+    private enum Limit {
+        /// Writers slower than this, in bytes per second, are ordinary background activity.
+        static let notableDiskWrite = 1_000_000.0
+        static let writerCount = 3
+        /// The kernel's own task, which is in no process list and which only root can read.
+        static let kernelPID: pid_t = 0
+    }
+
+    private var previous: [pid_t: Counters] = [:]
+    private var previousRead: UInt64?
+    private var identities: [pid_t: Identity] = [:]
+    private let helper = HelperClient()
 
     /// The heaviest `limit` apps by CPU and by memory. `busyCores` is the whole machine's
     /// load in percent of one core; what the processes read here don't account for is
@@ -75,40 +74,50 @@ struct ProcessReader {
         var tally = Tally(elapsed: previousRead.map { now &- $0 })
 
         var unreadable: [pid_t] = []
-        for pid in Self.allPIDs() {
-            if let sample = Self.sample(of: pid) {
+        for pid in ProcessCounters.allPIDs() {
+            if let sample = ProcessCounters.read(pid) {
                 count(sample, into: &tally)
             } else {
                 unreadable.append(pid)
             }
         }
-        for sample in SystemProcessReader.read(unreadable) {
+        let helped = helper.samples(of: unreadable + [Limit.kernelPID])
+        for sample in helped ?? SystemProcessReader.read(unreadable) {
             count(sample, into: &tally)
         }
 
-        previousCPU = tally.cpuTimes
+        previous = tally.counters
         previousRead = now
         let leaders = Set(tally.leaders.values)
-        identities = identities.filter { tally.cpuTimes[$0.key] != nil || leaders.contains($0.key) }
+        identities = identities.filter { tally.counters[$0.key] != nil || leaders.contains($0.key) }
 
         let apps = tally.groups.compactMap { owner, group in
             tally.leaders[owner].map { load(of: group, leader: $0) }
         }
-        let hasCPU = tally.elapsed != nil
+        let hasRates = tally.elapsed != nil
+        let writers = apps.filter { $0.diskWrite >= Limit.notableDiskWrite }.sorted { $0.diskWrite > $1.diskWrite }
         return AppReport(
-            byCPU: hasCPU ? Array(apps.filter { $0.cpu > 0 }.sorted { $0.cpu > $1.cpu }.prefix(limit)) : [],
+            byCPU: hasRates ? Array(apps.filter { $0.cpu > 0 }.sorted { $0.cpu > $1.cpu }.prefix(limit)) : [],
             byMemory: Array(apps.sorted { $0.memory > $1.memory }.prefix(limit)),
-            otherCPU: hasCPU ? busyCores.map { max(0, $0 - tally.countedCPU).rounded(places: 1) } : nil,
+            byDiskWrite: Array(writers.prefix(Limit.writerCount)),
+            otherCPU: hasRates ? busyCores.map { max(0, $0 - tally.countedCPU).rounded(places: 1) } : nil,
+            systemProcesses: helped == nil ? .ps : .helper,
         )
     }
 
     /// Adds one process to its owner's totals.
     private mutating func count(_ sample: ProcessSample, into tally: inout Tally) {
         let pid = sample.pid
-        tally.cpuTimes[pid] = sample.cpuTime
+        tally.counters[pid] = Counters(cpuTime: sample.cpuTime, bytesWritten: sample.bytesWritten)
         var cpu = 0.0
-        if let elapsed = tally.elapsed, elapsed > 0, let before = previousCPU[pid], sample.cpuTime >= before {
-            cpu = Double(sample.cpuTime - before) / Double(elapsed) * 100
+        var diskWrite = 0.0
+        if let elapsed = tally.elapsed, elapsed > 0, let before = previous[pid] {
+            if sample.cpuTime >= before.cpuTime {
+                cpu = Double(sample.cpuTime - before.cpuTime) / Double(elapsed) * 100
+            }
+            if sample.bytesWritten >= before.bytesWritten {
+                diskWrite = Double(sample.bytesWritten - before.bytesWritten) / Double(elapsed) * 1_000_000_000
+            }
         }
         tally.countedCPU += cpu
 
@@ -121,8 +130,9 @@ struct ProcessReader {
         var group = tally.groups[owner] ?? Group()
         group.cpu += cpu
         group.memory += sample.memory
+        group.diskWrite += diskWrite
         group.count += 1
-        group.readByPS = group.readByPS || (sample.isFromPS && pid == leader)
+        group.isForeign = group.isForeign || (sample.isForeign && pid == leader)
         if family?.countedMember?.executable == identity.executable {
             group.instances += 1
         }
@@ -138,7 +148,7 @@ struct ProcessReader {
         let host = bundle == nil ? identity.path.flatMap(Self.enclosingApp) : nil
         let known = identity.known
         let name = known?.title ?? bundle.map(Self.appName) ?? identity.executable
-        let isSystem = known?.isSystem ?? (group.readByPS || identity.path.map(Self.isSystemPath) ?? false)
+        let isSystem = known?.isSystem ?? (group.isForeign || identity.path.map(Self.isSystemPath) ?? false)
 
         return AppLoad(
             pid: known == nil ? leader : group.busiest?.pid ?? leader,
@@ -150,6 +160,7 @@ struct ProcessReader {
             instances: known?.countedMember.flatMap { group.instances > 0 ? AppLoad.Instances(count: group.instances, noun: $0.noun) : nil },
             cpu: group.cpu.rounded(places: 1),
             memory: group.memory,
+            diskWrite: group.diskWrite.rounded(),
             processCount: group.count,
             busiestProcess: group.busiest.flatMap { busiest in
                 let isOwnName = busiest.name == identity.executable || busiest.name == name
@@ -168,8 +179,8 @@ struct ProcessReader {
         // `ps` supplies it when the process itself is read.
         if let known = identities[pid], known.path != nil || knownPath == nil { return known }
         let responsible = responsiblePID(for: pid)
-        let path = knownPath ?? Self.path(of: pid)
-        let executable = path.map { URL(filePath: $0).lastPathComponent } ?? Self.shortName(of: pid)
+        let path = knownPath ?? ProcessCounters.path(of: pid)
+        let executable = path.map { URL(filePath: $0).lastPathComponent } ?? ProcessCounters.name(of: pid) ?? "pid \(pid)"
         let identity = Identity(
             responsible: responsible > 0 ? responsible : pid,
             executable: executable,
@@ -202,42 +213,5 @@ struct ProcessReader {
     /// Whether an executable ships with macOS, going by where it lives.
     static func isSystemPath(_ path: String) -> Bool {
         ["/System/", "/usr/libexec/", "/usr/sbin/", "/sbin/"].contains { path.hasPrefix($0) }
-    }
-
-    // MARK: - libproc
-
-    private static func allPIDs() -> [pid_t] {
-        // Room for processes that start between the two calls.
-        let capacity = Int(proc_listallpids(nil, 0)) + 64
-        var pids = [pid_t](repeating: 0, count: capacity)
-        let count = Int(proc_listallpids(&pids, Int32(capacity * MemoryLayout<pid_t>.stride)))
-        return pids.prefix(max(count, 0)).filter { $0 > 0 }
-    }
-
-    /// This user's process, with its physical footprint as its memory. Nil for a process
-    /// owned by someone else.
-    private static func sample(of pid: pid_t) -> ProcessSample? {
-        var info = rusage_info_v4()
-        let status = withUnsafeMutablePointer(to: &info) { pointer in
-            pointer.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) {
-                proc_pid_rusage(pid, RUSAGE_INFO_V4, $0)
-            }
-        }
-        guard status == 0 else { return nil }
-        // CPU times are in Mach time units, which are not nanoseconds on Apple silicon.
-        let ticks = info.ri_user_time + info.ri_system_time
-        return ProcessSample(pid: pid, cpuTime: ticks * timebase.numer / timebase.denom, memory: info.ri_phys_footprint)
-    }
-
-    private static func path(of pid: pid_t) -> String? {
-        var buffer = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
-        let length = proc_pidpath(pid, &buffer, UInt32(buffer.count))
-        return length > 0 ? String(cBuffer: buffer) : nil
-    }
-
-    private static func shortName(of pid: pid_t) -> String {
-        var buffer = [CChar](repeating: 0, count: 2 * Int(MAXCOMLEN) + 1)
-        let length = proc_name(pid, &buffer, UInt32(buffer.count))
-        return length > 0 ? String(cBuffer: buffer) : "pid \(pid)"
     }
 }

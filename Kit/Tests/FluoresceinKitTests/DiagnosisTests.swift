@@ -3,13 +3,13 @@ import Testing
 @testable import FluoresceinKit
 
 private func app(
-    _ name: String, cpu: Double = 0, memory: UInt64 = 0, isSystem: Bool = false, endsByItself: Bool = false,
-    fix: Remedy? = nil, instances: Int? = nil,
+    _ name: String, cpu: Double = 0, memory: UInt64 = 0, diskWrite: Double = 0, isSystem: Bool = false,
+    endsByItself: Bool = false, fix: Remedy? = nil, instances: Int? = nil,
 ) -> AppLoad {
     AppLoad(
         pid: Int32(name.count + 100), name: name, bundlePath: "/nonexistent/\(name).app", iconBundleID: nil, symbol: nil,
         about: nil, instances: instances.map { AppLoad.Instances(count: $0, noun: "device") }, cpu: cpu, memory: memory,
-        processCount: 1, busiestProcess: nil, isSystem: isSystem, endsByItself: endsByItself, fix: fix,
+        diskWrite: diskWrite, processCount: 1, busiestProcess: nil, isSystem: isSystem, endsByItself: endsByItself, fix: fix,
     )
 }
 
@@ -51,14 +51,34 @@ struct DiagnosisTests {
     }
 
     @Test
+    func `a full disk blames whatever is writing fast`() throws {
+        let filling = vitals {
+            $0.disks = [Disk(name: "Boot", path: "/", total: 500_000_000_000, free: 4_000_000_000, isBoot: true)]
+            $0.apps = AppReport(byCPU: [], byMemory: [], byDiskWrite: [app("Emulator", diskWrite: 60_000_000)])
+        }
+        let finding = try #require(Diagnostician.findings(in: filling).first)
+        #expect(finding.detail.contains("Emulator is writing 60 MB a second"))
+        #expect(finding.remedy == .quit(pid: 108, name: "Emulator", bundleID: nil))
+    }
+
+    @Test
+    func `a slow writer is not blamed for a full disk`() throws {
+        let full = vitals {
+            $0.disks = [Disk(name: "Boot", path: "/", total: 500_000_000_000, free: 4_000_000_000, isBoot: true)]
+            $0.apps = AppReport(byCPU: [], byMemory: [], byDiskWrite: [app("Notes", diskWrite: 1_500_000)])
+        }
+        #expect(try #require(Diagnostician.findings(in: full).first).remedy == .openStorageSettings)
+    }
+
+    @Test
     func `short memory names its biggest holder and offers its own fix`() throws {
         let short = vitals {
             $0.memory = memory(.warning)
-            $0.apps = AppReport(byCPU: [], byMemory: [app("iOS Simulators", memory: 11 * gigabyte, fix: .shutDownSimulators, instances: 4)])
+            $0.apps = AppReport(byCPU: [], byMemory: [app("iOS Simulator", memory: 11 * gigabyte, fix: .shutDownSimulators, instances: 4)])
         }
         let finding = try #require(Diagnostician.findings(in: short).first)
         #expect(finding.title == "Memory is running short")
-        #expect(finding.detail.contains("iOS Simulators holds 11 GB across 4 devices."))
+        #expect(finding.detail.contains("iOS Simulator holds 11 GB across 4 devices."))
         #expect(finding.remedy == .shutDownSimulators)
     }
 
@@ -185,6 +205,24 @@ struct ProcessTests {
         #expect(SystemProcessReader.seconds("529:23.21") == 31_763.21)
         #expect(SystemProcessReader.seconds("1:02:03.00") == 3_723)
         #expect(SystemProcessReader.seconds("2-01:00:00.00") == 176_400)
+    }
+
+    @Test
+    func `the helper reads only the pids it is given`() throws {
+        let own = ProcessInfo.processInfo.processIdentifier
+        let reply = HelperService.reply(to: Helper.Request(pids: [own, -1, Int32.max]))
+        let sample = try #require(reply.samples.first)
+        #expect(reply.samples.count == 1)
+        #expect(sample.pid == own)
+        #expect(sample.isForeign)
+        #expect(sample.path?.isEmpty == false)
+    }
+
+    @Test
+    func `the helper caps how many pids one request may name`() {
+        let own = ProcessInfo.processInfo.processIdentifier
+        let reply = HelperService.reply(to: Helper.Request(pids: Array(repeating: own, count: Helper.requestLimit + 100)))
+        #expect(reply.samples.count == Helper.requestLimit)
     }
 
     @Test

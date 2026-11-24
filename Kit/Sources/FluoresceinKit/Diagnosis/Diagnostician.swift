@@ -13,6 +13,9 @@ public enum Diagnostician {
         /// The share of the busy CPU, or of memory, one app must hold to be named the cause.
         static let dominantShare = 0.4
         static let dominantMemoryShare = 0.15
+        /// An app writing this many bytes a second to a nearly full disk is what is filling it.
+        /// High enough that an app launching or saving a file isn't blamed.
+        static let fillingDisk = 20_000_000.0
         /// Fans this far up their range are working as hard as they can.
         static let fansFlatOut = 0.85
         /// A CPU this hot with the fans flat out…
@@ -26,7 +29,7 @@ public enum Diagnostician {
         let heat = overheating(vitals, ownPID) ?? poorCooling(vitals)
         let findings = [
             heat,
-            fullDisk(vitals),
+            fullDisk(vitals, ownPID),
             shortMemory(vitals, ownPID),
             // An overheating finding already names the app at fault.
             heat?.remedy == nil ? busyCPU(vitals, ownPID) : nil,
@@ -75,9 +78,9 @@ public enum Diagnostician {
 
     // MARK: - Disk
 
-    private static func fullDisk(_ vitals: Vitals) -> Finding? {
+    private static func fullDisk(_ vitals: Vitals, _ ownPID: Int32) -> Finding? {
         guard let disk = vitals.disks?.first(where: \.isBoot), disk.free < Limit.diskWarning else { return nil }
-        return Finding(
+        var finding = Finding(
             id: "disk-full",
             severity: disk.free < Limit.diskCritical ? .critical : .warning,
             title: "The startup disk is almost full",
@@ -85,6 +88,13 @@ public enum Diagnostician {
                 + "macOS needs room for swap and updates. Without it apps stall, and the Mac can freeze.",
             remedy: .openStorageSettings,
         )
+        // Something writing fast right now matters more than what already fills the disk.
+        if let writer = vitals.apps?.byDiskWrite.first, writer.diskWrite >= Limit.fillingDisk {
+            finding.detail = "\(Format.storage(disk.free)) free of \(Format.storage(disk.total)), and "
+                + "\(writer.name) is writing \(Format.writeRate(writer.diskWrite)). At zero, apps stall and the Mac can freeze."
+            finding.remedy = remedy(for: writer, ownPID) ?? .openStorageSettings
+        }
+        return finding
     }
 
     // MARK: - Memory

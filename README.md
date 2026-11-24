@@ -13,7 +13,7 @@ The same readings and findings are available to scripts and agents through the `
 - Findings with one-click fixes: a full startup disk, memory pressure and who holds the memory, overheating and the app behind it, fans flat out under a light load, one app saturating the CPU.
 - Heaviest apps by CPU or memory, with every helper counted under its app and system processes under names people know ("iOS Simulators", "Spotlight indexing", "Time Machine").
 - Thermal state, memory pressure, fans, power draw, every mounted disk, battery charge and health.
-- No helper, no daemon, no privileges.
+- Works with no privileges. An optional read-only helper adds exact figures for macOS's own processes and shows which app is writing to disk.
 
 ## Command line
 
@@ -37,8 +37,17 @@ fluorescein set gpu-temperature off
 - **Pushed by the system, never polled:** thermal state, memory pressure, power source and battery, volumes mounting and unmounting, display sleep, settings changes.
 - **Sampled, because they exist only as counters:** CPU, GPU, memory and temperatures. Every 2 seconds while the popover is open; every 10 seconds while it is closed, reading only what the enabled limits need; every 30 in Low Power Mode; never while the displays are asleep or with every limit off.
 - Temperatures, fans and power come from the SMC; GPU load from the I/O Registry; per-app figures from `libproc`.
-- Other users' processes (WindowServer, Spotlight, Time Machine) are closed to `libproc`, and `sysmond` refuses clients without Apple's entitlement, so their figures come from one `ps` call per sample, asked only for those processes. The kernel's own task is visible to neither.
+- Other users' processes (WindowServer, Spotlight, Time Machine) are closed to `libproc`, and `sysmond` refuses clients without Apple's entitlement. With the helper installed they are read exactly; without it their CPU time and resident memory come from one `ps` call per sample, asked only for those processes.
 - `Diagnostician` is a pure function from one set of vitals to findings; `ProcessCatalog` holds the names, descriptions and fixes of process families.
+
+## The helper
+
+A launch daemon, installed from Settings and approved in System Settings › Login Items & Extensions. It runs as root because the kernel gives another user's process counters to root alone.
+
+- **One request:** "the counters of these pids". A pid is only ever looked up; nothing in a request reaches a file, a shell or another process. There is no request that writes, kills or runs anything.
+- **Who it answers:** the system drops connections from outside the signing team before the helper sees them (`XPCListener(service:requirement:)`), and each message must come from the app or the tool by signing identifier (`senderSatisfies`). Anyone else gets an empty reply. The client in turn accepts only this team's helper.
+- **When it runs:** launchd starts it when a client connects, and it exits after 30 seconds with no request.
+- **What it adds:** exact CPU and memory for every process, the kernel's own task, and bytes written to disk per process.
 
 ## Layout
 
@@ -47,6 +56,7 @@ fluorescein set gpu-temperature off
 | `Kit/` | `FluoresceinKit`: readers, the `Sampler` actor, thresholds, the settings file. Shared by the app and the tool. |
 | `Fluorescein/` | The menu-bar app: `VitalsStore`, `SettingsStore`, the popover, Settings. |
 | `CLI/` | The `fluorescein` tool. |
+| `Helper/` | The daemon's entry point and launchd property list. Its behavior is `HelperService` in the Kit. |
 | `project.yml` | The XcodeGen spec `Fluorescein.xcodeproj` is generated from. |
 
 ```

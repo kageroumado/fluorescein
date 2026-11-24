@@ -48,6 +48,11 @@ public enum Format {
             : (Int(celsius.rounded()), "C")
     }
 
+    /// A disk write rate: `42 MB a second`.
+    public static func writeRate(_ bytesPerSecond: Double) -> String {
+        "\(storage(UInt64(max(bytesPerSecond, 0)))) a second"
+    }
+
     public static func watts(_ watts: Double) -> String {
         "\(Int(watts.rounded())) W"
     }

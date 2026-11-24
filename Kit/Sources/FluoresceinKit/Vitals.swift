@@ -260,6 +260,8 @@ public struct AppLoad: Codable, Sendable, Equatable, Identifiable {
     public var cpu: Double
     /// Memory in bytes: the physical footprint, or resident size for system processes.
     public var memory: UInt64
+    /// Bytes written to disk per second between two samples.
+    public var diskWrite: Double
     public var processCount: Int
     /// The member process using the most CPU, when it goes by another name than the app.
     public var busiestProcess: String?
@@ -294,6 +296,7 @@ public struct AppLoad: Codable, Sendable, Equatable, Identifiable {
         case instances
         case cpu
         case memory
+        case diskWrite
         case processCount
         case busiestProcess
         case isSystem
@@ -307,10 +310,20 @@ public struct AppReport: Codable, Sendable, Equatable {
     public var byCPU: [AppLoad]
     /// The heaviest apps by memory, heaviest first.
     public var byMemory: [AppLoad]
-    /// CPU used outside the apps counted here, as a percentage of one core: the system's own
-    /// processes, whose figures only root can read, and processes that started and exited
-    /// between the two samples.
+    /// The apps writing to disk at a megabyte a second or more, fastest first.
+    public var byDiskWrite: [AppLoad] = []
+    /// CPU used by processes that started and exited between the two samples, as a
+    /// percentage of one core.
     public var otherCPU: Double?
+    /// Where the figures for other users' processes came from.
+    public var systemProcesses = SystemProcessSource.ps
+}
+
+public enum SystemProcessSource: String, Codable, Sendable {
+    /// The privileged helper: exact figures, disk writes and the kernel's task included.
+    case helper
+    /// `ps`: CPU time and resident memory only.
+    case ps
 }
 
 // MARK: - Rounding

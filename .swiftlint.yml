@@ -1,6 +1,7 @@
 included:
   - Fluorescein
   - CLI
+  - Helper
   - Kit/Sources
   - Kit/Tests
 

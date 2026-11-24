@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		0898E31C0D71F721CADDD3DA /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = F47906D7A7D7CE0C45975593 /* main.swift */; };
 		1855A65DA6ED142BF9AE0946 /* Sparkline.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B936B7D152FFBB1D154E10B /* Sparkline.swift */; };
 		3200466C3A8107E0F02DF904 /* fluorescein-cli in Embed Dependencies */ = {isa = PBXBuildFile; fileRef = 099D2B7418244CE8D80FBE3B /* fluorescein-cli */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		3E050D1E39FEF1CED301EDD0 /* FluoresceinKit in Frameworks */ = {isa = PBXBuildFile; productRef = EA1DFB6A63FE8660BF668172 /* FluoresceinKit */; };
@@ -18,8 +19,11 @@
 		709FE4627C643DC7A8492DAA /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F1C62BA45D436C7FAD9FE44 /* main.swift */; };
 		73AC44AF59A767A0ACB64784 /* FluoresceinKit in Frameworks */ = {isa = PBXBuildFile; productRef = 11273D9527F648670A3A6452 /* FluoresceinKit */; };
 		7F644145F42226E4AC769EF1 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 9A0B1122641887A8602CFFD8 /* Assets.xcassets */; };
+		8002D1235FABF547C9EE0038 /* FluoresceinKit in Frameworks */ = {isa = PBXBuildFile; productRef = 188B1D07F241888077AD0423 /* FluoresceinKit */; };
 		821E23A44A3689F5279124F3 /* PopoverView.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE0055BD1176D58FC548EA8B /* PopoverView.swift */; };
+		8B15D0F1F3954103CB19124E /* fluorescein-helper in Embed Dependencies */ = {isa = PBXBuildFile; fileRef = 2CD2DE6C9B126B10D428C31F /* fluorescein-helper */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
 		993621A9E659791680CC2253 /* MenuBarLabel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E767E6C2583257DA2175E3F /* MenuBarLabel.swift */; };
+		C93F12A626C0D7DE21E3F72A /* glass.kagerou.fluorescein.helper.plist in CopyFiles */ = {isa = PBXBuildFile; fileRef = 3D478B27C62687F07FB7F34E /* glass.kagerou.fluorescein.helper.plist */; };
 		D19C162021D7F0B2052CF565 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C7AADD2C6E5A70241DE6CC5 /* SettingsView.swift */; };
 		D64059F9B76CE24923B33835 /* Glyph.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98359B79A34A2413B9CB4F1B /* Glyph.swift */; };
 		DCBD8F028C9879937443F7C5 /* VitalsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F0BB5AB77CA20D90F741405 /* VitalsStore.swift */; };
@@ -30,6 +34,7 @@
 		EBADDC42527E59B3003DE691 /* Commands.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0C31544DEF24813DBC78F9C /* Commands.swift */; };
 		EF7508B3A38E451B9AC9391E /* WorkspaceEvents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 025B437ADF0097E55BEA38B2 /* WorkspaceEvents.swift */; };
 		F4803807D6F63033911155A3 /* FluoresceinApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5789C9C117D967F5DE7AC729 /* FluoresceinApp.swift */; };
+		FFD127CD5FE863E29FF640A0 /* HelperRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = DEBE9F0076200D8397135EF2 /* HelperRow.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -40,9 +45,37 @@
 			remoteGlobalIDString = FB6EE7E9E284CC1E3D58C894;
 			remoteInfo = "fluorescein-cli";
 		};
+		A90F23EDAB5660FEDC1B9969 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 5D2637CA1E13DED86C9EE35A /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 806A5012EFE2D9C6C91ABEA1;
+			remoteInfo = "fluorescein-helper";
+		};
 /* End PBXContainerItemProxy section */
 
 /* Begin PBXCopyFilesBuildPhase section */
+		2A2DC0D470536B9597492A96 /* CopyFiles */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = Contents/Library/LaunchDaemons;
+			dstSubfolderSpec = 1;
+			files = (
+				C93F12A626C0D7DE21E3F72A /* glass.kagerou.fluorescein.helper.plist in CopyFiles */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CCE20C07FE1BD5BC9AF1B708 /* Embed Dependencies */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = Contents/Library/LaunchDaemons;
+			dstSubfolderSpec = 1;
+			files = (
+				8B15D0F1F3954103CB19124E /* fluorescein-helper in Embed Dependencies */,
+			);
+			name = "Embed Dependencies";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		D201BA5841A375EAA513C4B1 /* Embed Dependencies */ = {
 			isa = PBXCopyFilesBuildPhase;
 			buildActionMask = 2147483647;
@@ -63,6 +96,8 @@
 		137ADC319451B37C6AAE3AF8 /* Output.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Output.swift; sourceTree = "<group>"; };
 		13BC8CFBDA58F6206A664308 /* Stage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Stage.swift; sourceTree = "<group>"; };
 		2653D87245C5E148CF2F0CA3 /* Fluorescein.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Fluorescein.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		2CD2DE6C9B126B10D428C31F /* fluorescein-helper */ = {isa = PBXFileReference; includeInIndex = 0; path = "fluorescein-helper"; sourceTree = BUILT_PRODUCTS_DIR; };
+		3D478B27C62687F07FB7F34E /* glass.kagerou.fluorescein.helper.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = glass.kagerou.fluorescein.helper.plist; sourceTree = "<group>"; };
 		4B936B7D152FFBB1D154E10B /* Sparkline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sparkline.swift; sourceTree = "<group>"; };
 		50B89261A7624C81C4197235 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		5789C9C117D967F5DE7AC729 /* FluoresceinApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FluoresceinApp.swift; sourceTree = "<group>"; };
@@ -79,10 +114,20 @@
 		B0C31544DEF24813DBC78F9C /* Commands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Commands.swift; sourceTree = "<group>"; };
 		B9CC9AFA6045D156F84665C8 /* Fluorescein.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = Fluorescein.icon; sourceTree = "<group>"; };
 		CE0055BD1176D58FC548EA8B /* PopoverView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PopoverView.swift; sourceTree = "<group>"; };
+		DEBE9F0076200D8397135EF2 /* HelperRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HelperRow.swift; sourceTree = "<group>"; };
 		F1665F2407A31F45FE39673B /* Theme+Fluorescein.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Theme+Fluorescein.swift"; sourceTree = "<group>"; };
+		F47906D7A7D7CE0C45975593 /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		6FEA26B314F31C606B287EFF /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				8002D1235FABF547C9EE0038 /* FluoresceinKit in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		85F658A13EE8A99723A875D2 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -107,6 +152,7 @@
 			isa = PBXGroup;
 			children = (
 				099D2B7418244CE8D80FBE3B /* fluorescein-cli */,
+				2CD2DE6C9B126B10D428C31F /* fluorescein-helper */,
 				2653D87245C5E148CF2F0CA3 /* Fluorescein.app */,
 			);
 			name = Products;
@@ -115,6 +161,7 @@
 		2B291A5F018CF47749C9C255 /* Settings */ = {
 			isa = PBXGroup;
 			children = (
+				DEBE9F0076200D8397135EF2 /* HelperRow.swift */,
 				9C7AADD2C6E5A70241DE6CC5 /* SettingsView.swift */,
 			);
 			path = Settings;
@@ -144,9 +191,19 @@
 			children = (
 				BCA24D9798F5C5219FF0DD8E /* CLI */,
 				ABD1CC323377A1503E94E38C /* Fluorescein */,
+				8C2F19FC24BAD2FC7A1EE40E /* Helper */,
 				9245A31C7984EA62B70C8594 /* Packages */,
 				143ED364D4AB5D02BE6455F3 /* Products */,
 			);
+			sourceTree = "<group>";
+		};
+		8C2F19FC24BAD2FC7A1EE40E /* Helper */ = {
+			isa = PBXGroup;
+			children = (
+				3D478B27C62687F07FB7F34E /* glass.kagerou.fluorescein.helper.plist */,
+				F47906D7A7D7CE0C45975593 /* main.swift */,
+			);
+			path = Helper;
 			sourceTree = "<group>";
 		};
 		9245A31C7984EA62B70C8594 /* Packages */ = {
@@ -207,19 +264,41 @@
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
+		806A5012EFE2D9C6C91ABEA1 /* fluorescein-helper */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = CD10F42E9E65649FF846A983 /* Build configuration list for PBXNativeTarget "fluorescein-helper" */;
+			buildPhases = (
+				A783D7311E11B0226EB3A38B /* Sources */,
+				6FEA26B314F31C606B287EFF /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = "fluorescein-helper";
+			packageProductDependencies = (
+				188B1D07F241888077AD0423 /* FluoresceinKit */,
+			);
+			productName = "fluorescein-helper";
+			productReference = 2CD2DE6C9B126B10D428C31F /* fluorescein-helper */;
+			productType = "com.apple.product-type.tool";
+		};
 		85CB0851731D0AA38299ABBC /* Fluorescein */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 13F435C6CE08382BCD55E307 /* Build configuration list for PBXNativeTarget "Fluorescein" */;
 			buildPhases = (
 				9A2EB71ED411A10EDD19680F /* Sources */,
 				69CA8C8CE30215431AFE243E /* Resources */,
+				2A2DC0D470536B9597492A96 /* CopyFiles */,
 				B624722F30013369D815FF16 /* Frameworks */,
 				D201BA5841A375EAA513C4B1 /* Embed Dependencies */,
+				CCE20C07FE1BD5BC9AF1B708 /* Embed Dependencies */,
 			);
 			buildRules = (
 			);
 			dependencies = (
 				C682726A68A0602B8BA1A71A /* PBXTargetDependency */,
+				1B9581FBFBD8AF86EC9A6E37 /* PBXTargetDependency */,
 			);
 			name = Fluorescein;
 			packageProductDependencies = (
@@ -258,6 +337,10 @@
 				BuildIndependentTargetsInParallel = YES;
 				LastUpgradeCheck = 1430;
 				TargetAttributes = {
+					806A5012EFE2D9C6C91ABEA1 = {
+						DevelopmentTeam = 52K336H235;
+						ProvisioningStyle = Automatic;
+					};
 					85CB0851731D0AA38299ABBC = {
 						DevelopmentTeam = 52K336H235;
 						ProvisioningStyle = Automatic;
@@ -288,6 +371,7 @@
 			targets = (
 				85CB0851731D0AA38299ABBC /* Fluorescein */,
 				FB6EE7E9E284CC1E3D58C894 /* fluorescein-cli */,
+				806A5012EFE2D9C6C91ABEA1 /* fluorescein-helper */,
 			);
 		};
 /* End PBXProject section */
@@ -313,6 +397,7 @@
 				F4803807D6F63033911155A3 /* FluoresceinApp.swift in Sources */,
 				4C982FFB93689CD54CC47F61 /* GaugeGrid.swift in Sources */,
 				D64059F9B76CE24923B33835 /* Glyph.swift in Sources */,
+				FFD127CD5FE863E29FF640A0 /* HelperRow.swift in Sources */,
 				993621A9E659791680CC2253 /* MenuBarLabel.swift in Sources */,
 				821E23A44A3689F5279124F3 /* PopoverView.swift in Sources */,
 				E79EF756E3802BD97CEBB236 /* RemedyRunner.swift in Sources */,
@@ -323,6 +408,14 @@
 				3E40AD47B80316D8B5210202 /* Theme+Fluorescein.swift in Sources */,
 				DCBD8F028C9879937443F7C5 /* VitalsStore.swift in Sources */,
 				EF7508B3A38E451B9AC9391E /* WorkspaceEvents.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A783D7311E11B0226EB3A38B /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				0898E31C0D71F721CADDD3DA /* main.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -339,6 +432,11 @@
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
+		1B9581FBFBD8AF86EC9A6E37 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 806A5012EFE2D9C6C91ABEA1 /* fluorescein-helper */;
+			targetProxy = A90F23EDAB5660FEDC1B9969 /* PBXContainerItemProxy */;
+		};
 		C682726A68A0602B8BA1A71A /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = FB6EE7E9E284CC1E3D58C894 /* fluorescein-cli */;
@@ -456,6 +554,24 @@
 			};
 			name = Debug;
 		};
+		80D965C5C304A6347509C65C /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				COMBINE_HIDPI_IMAGES = YES;
+				CREATE_INFOPLIST_SECTION_IN_BINARY = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = glass.kagerou.fluorescein.helper;
+				PRODUCT_MODULE_NAME = FluoresceinHelper;
+				PRODUCT_NAME = "fluorescein-helper";
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
+			};
+			name = Release;
+		};
 		A0E6A2D0E0FF0ADFB5761D1F /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -470,6 +586,24 @@
 				PRODUCT_BUNDLE_IDENTIFIER = glass.kagerou.fluorescein;
 				PRODUCT_NAME = Fluorescein;
 				SDKROOT = macosx;
+			};
+			name = Debug;
+		};
+		D441918C3C358584785346FD /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				COMBINE_HIDPI_IMAGES = YES;
+				CREATE_INFOPLIST_SECTION_IN_BINARY = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = glass.kagerou.fluorescein.helper;
+				PRODUCT_MODULE_NAME = FluoresceinHelper;
+				PRODUCT_NAME = "fluorescein-helper";
+				SDKROOT = macosx;
+				SKIP_INSTALL = YES;
 			};
 			name = Debug;
 		};
@@ -586,6 +720,15 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;
 		};
+		CD10F42E9E65649FF846A983 /* Build configuration list for PBXNativeTarget "fluorescein-helper" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				D441918C3C358584785346FD /* Debug */,
+				80D965C5C304A6347509C65C /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
 /* End XCConfigurationList section */
 
 /* Begin XCLocalSwiftPackageReference section */
@@ -608,6 +751,10 @@
 
 /* Begin XCSwiftPackageProductDependency section */
 		11273D9527F648670A3A6452 /* FluoresceinKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = FluoresceinKit;
+		};
+		188B1D07F241888077AD0423 /* FluoresceinKit */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = FluoresceinKit;
 		};
