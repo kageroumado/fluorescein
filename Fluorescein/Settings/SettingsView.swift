@@ -1,5 +1,4 @@
 import FluoresceinKit
-import ServiceManagement
 import SwiftUI
 
 struct SettingsView: View {
@@ -15,9 +14,9 @@ struct SettingsView: View {
                 Text("A reading appears beside the icon after it stays past its limit for a few seconds.")
             }
             Section {
-                LoginItemToggle()
-                HelperRow()
+                SystemServiceRows()
             }
+            HistorySection()
             Section("Command line") {
                 CommandLineToolRow()
             }
@@ -82,27 +81,6 @@ private extension Metric {
         case .gpuTemperature: "GPU temperature"
         case .diskFree: "Free disk space"
         }
-    }
-}
-
-// MARK: - Login item
-
-private struct LoginItemToggle: View {
-    @State private var isOn = SMAppService.mainApp.status == .enabled
-
-    var body: some View {
-        Toggle("Open at login", isOn: $isOn)
-            .onChange(of: isOn) { _, wanted in
-                do {
-                    if wanted {
-                        try SMAppService.mainApp.register()
-                    } else {
-                        try SMAppService.mainApp.unregister()
-                    }
-                } catch {
-                    isOn = SMAppService.mainApp.status == .enabled
-                }
-            }
     }
 }
 

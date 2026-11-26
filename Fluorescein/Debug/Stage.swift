@@ -9,17 +9,54 @@
     enum Stage {
         private static var windows: [NSWindow] = []
 
-        static func presentIfAsked(vitals: VitalsStore, helper: HelperStore) {
+        static func presentIfAsked(vitals: VitalsStore, services: SystemServices) {
             guard let directory = UserDefaults.standard.string(forKey: "FLUORESCEIN_STAGE") else { return }
             for dark in [false, true] {
                 let window = PopoverStageWindow(title: dark ? "Fluorescein stage dark" : "Fluorescein stage light", dark: dark) {
-                    PopoverView().environment(vitals).environment(helper)
+                    PopoverView().environment(vitals).environment(services)
                 }
                 window.setFrameOrigin(NSPoint(x: dark ? 480 : 120, y: 160))
                 window.orderFront(nil)
                 windows.append(window)
             }
-            writeStatusItems(to: URL(filePath: directory, directoryHint: .isDirectory))
+            let folder = URL(filePath: directory, directoryHint: .isDirectory)
+            writeStatusItems(to: folder)
+            writeHistory(to: folder, services: services)
+            writeSetupOffer(to: folder, services: services)
+        }
+
+        /// The History window's content for the last day and week, drawn offscreen, light and
+        /// dark. It needs no display, so it works while the screen sleeps.
+        private static func writeHistory(to directory: URL, services: SystemServices) {
+            for range in [HistoryBrowser.Range.day, .week] {
+                let end = Date.now
+                guard let report = try? HistoryDatabase.reading()?.report(from: end.addingTimeInterval(-range.seconds), to: end) else { continue }
+                for dark in [false, true] {
+                    let content = ReportView(report: report, range: range)
+                        .environment(services)
+                        .frame(width: 720)
+                        .padding(24)
+                        .background(Color(nsColor: .windowBackgroundColor))
+                        .environment(\.colorScheme, dark ? .dark : .light)
+                    let renderer = ImageRenderer(content: content)
+                    renderer.scale = 2
+                    guard let image = renderer.nsImage, let tiff = image.tiffRepresentation,
+                          let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:])
+                    else { continue }
+                    try? png.write(to: directory.appending(path: "history-\(range.title.lowercased())-\(dark ? "dark" : "light").png"))
+                }
+            }
+        }
+
+        /// The popover's setup card, drawn offscreen. Glass draws nothing there; the layout
+        /// and the words do.
+        private static func writeSetupOffer(to directory: URL, services: SystemServices) {
+            let renderer = ImageRenderer(content: SetupOffer().environment(services).frame(width: 288).padding(16).background(.white))
+            renderer.scale = 2
+            guard let image = renderer.nsImage, let tiff = image.tiffRepresentation,
+                  let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:])
+            else { return }
+            try? png.write(to: directory.appending(path: "setup-offer.png"))
         }
 
         /// The status item in its quiet state and with readings past their limits, enlarged on

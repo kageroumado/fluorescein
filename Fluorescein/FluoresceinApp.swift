@@ -1,22 +1,24 @@
 import AppKit
+import FluoresceinKit
 import SwiftUI
 
 @main
 struct FluoresceinApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @State private var settings: SettingsStore
+    @State private var services: SystemServices
     @State private var vitals: VitalsStore
-    @State private var helper: HelperStore
 
     init() {
         let settings = SettingsStore()
+        let services = SystemServices()
+        let vitals = VitalsStore(settings: settings, services: services, history: HistoryRecorder())
         _settings = State(initialValue: settings)
-        let helper = HelperStore()
-        _helper = State(initialValue: helper)
-        let vitals = VitalsStore(settings: settings, helper: helper)
+        _services = State(initialValue: services)
         _vitals = State(initialValue: vitals)
+        AppDelegate.vitals = vitals
         #if DEBUG
-            AppDelegate.stagedStores = (vitals, helper)
+            AppDelegate.stagedServices = services
         #endif
     }
 
@@ -24,24 +26,29 @@ struct FluoresceinApp: App {
         MenuBarExtra {
             PopoverView()
                 .environment(vitals)
-                .environment(helper)
+                .environment(services)
         } label: {
             MenuBarLabel(store: vitals)
         }
         .menuBarExtraStyle(.window)
 
+        HistoryWindow(services: services, settings: settings)
+
         Settings {
             SettingsView()
                 .environment(settings)
-                .environment(helper)
+                .environment(services)
+                .environment(vitals)
         }
     }
 }
 
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    /// The live store, so quitting can write the history it holds in memory.
+    static var vitals: VitalsStore?
     #if DEBUG
-        /// The live stores, for the screenshot stage.
-        static var stagedStores: (vitals: VitalsStore, helper: HelperStore)?
+        /// The live services, for the screenshot stage.
+        static var stagedServices: SystemServices?
     #endif
 
     func applicationDidFinishLaunching(_: Notification) {
@@ -57,9 +64,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         others.forEach { $0.terminate() }
 
         #if DEBUG
-            if let stores = Self.stagedStores {
-                Stage.presentIfAsked(vitals: stores.vitals, helper: stores.helper)
+            if let vitals = Self.vitals, let services = Self.stagedServices {
+                Stage.presentIfAsked(vitals: vitals, services: services)
             }
         #endif
+    }
+
+    /// Writes the minute in progress and closes open issues before quitting, so the history
+    /// ends where the app did.
+    func applicationShouldTerminate(_: NSApplication) -> NSApplication.TerminateReply {
+        guard let vitals = Self.vitals else { return .terminateNow }
+        Task(name: "Finish the history") {
+            await vitals.finishHistory()
+            NSApp.reply(toApplicationShouldTerminate: true)
+        }
+        return .terminateLater
     }
 }

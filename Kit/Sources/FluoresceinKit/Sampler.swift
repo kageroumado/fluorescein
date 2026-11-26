@@ -38,6 +38,9 @@ public struct Scope: OptionSet, Sendable {
 /// previous CPU counters) and the hardware connections, and does its work off the main actor.
 public actor Sampler {
     private var cpu = CPUReader()
+    /// Measures CPU load over the same stretch as the app loads, so the share no app accounts
+    /// for is a difference of like with like.
+    private var appWindowCPU = CPUReader()
     private var processes = ProcessReader()
     private let gpu = GPUReader()
     private var smc: SMCConnection?
@@ -108,6 +111,11 @@ public actor Sampler {
         processes.retryHelper()
     }
 
+    /// Each app's activity since the previous call, from every app reading in between.
+    public func takeAppTotals() -> [AppTotal] {
+        processes.takeTotals()
+    }
+
     /// Makes the next disk reading fresh, for when a volume was mounted or removed.
     public func invalidateDisks() {
         cachedDisks = nil
@@ -128,7 +136,8 @@ public actor Sampler {
         if let lastApps, lastApps.read.duration(to: .now) < Self.shortestLoadWindow {
             return lastApps.report
         }
-        let busyCores = cpu.map { $0.usage * Double($0.cores.count) }
+        let window = appWindowCPU.read() ?? cpu
+        let busyCores = window.map { $0.usage * Double($0.cores.count) }
         let report = processes.read(limit: limit, busyCores: busyCores)
         lastApps = (.now, report)
         return report

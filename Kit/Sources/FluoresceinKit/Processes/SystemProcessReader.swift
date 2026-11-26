@@ -13,7 +13,7 @@ enum SystemProcessReader {
         guard !pids.isEmpty else { return [] }
         let ps = Process()
         ps.executableURL = URL(filePath: "/bin/ps")
-        ps.arguments = ["-o", "pid=,cputime=,rss=,comm=", "-p", pids.map(String.init).joined(separator: ",")]
+        ps.arguments = ["-o", "pid=,ppid=,etime=,cputime=,rss=,comm=", "-p", pids.map(String.init).joined(separator: ",")]
         let output = Pipe()
         ps.standardOutput = output
         ps.standardError = FileHandle.nullDevice
@@ -21,17 +21,19 @@ enum SystemProcessReader {
         // Read before waiting: a full pipe would block `ps` forever.
         let data = output.fileHandleForReading.readDataToEndOfFile()
         ps.waitUntilExit()
-        return (String(bytes: data, encoding: .utf8) ?? "").split(separator: "\n").compactMap(sample)
+        let now = Date.now.timeIntervalSince1970
+        return (String(bytes: data, encoding: .utf8) ?? "").split(separator: "\n").compactMap { sample($0, now: now) }
     }
 
-    /// Parses one line of `pid cputime rss path`, where the path may contain spaces.
-    static func sample(_ line: Substring) -> ProcessSample? {
-        let fields = line.split(separator: " ", maxSplits: 3, omittingEmptySubsequences: true)
-        guard fields.count == 4, let pid = pid_t(fields[0]), let seconds = seconds(fields[1]), let kilobytes = UInt64(fields[2]) else {
-            return nil
-        }
+    /// Parses one line of `pid ppid etime cputime rss path`, where the path may contain
+    /// spaces. `now` turns the elapsed time into a start time.
+    static func sample(_ line: Substring, now: TimeInterval) -> ProcessSample? {
+        let fields = line.split(separator: " ", maxSplits: 5, omittingEmptySubsequences: true)
+        guard fields.count == 6, let pid = pid_t(fields[0]), let parent = pid_t(fields[1]),
+              let elapsed = seconds(fields[2]), let seconds = seconds(fields[3]), let kilobytes = UInt64(fields[4])
+        else { return nil }
         // CPU time is to `ps`'s hundredth of a second; memory is resident size.
-        return ProcessSample(pid: pid, cpuTime: UInt64(seconds * 1_000_000_000), memory: kilobytes * 1_024, path: String(fields[3]), isForeign: true)
+        return ProcessSample(pid: pid, cpuTime: UInt64(seconds * 1_000_000_000), parent: parent, started: now - elapsed, memory: kilobytes * 1_024, path: String(fields[5]), isForeign: true)
     }
 
     /// Reads `ps`'s `[[dd-]hh:]mm:ss.ss`. Minutes run past 59 when the hours are left out.

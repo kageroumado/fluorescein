@@ -8,6 +8,14 @@ public enum Host {
 
     static let osBuild = string("kern.osversion") ?? ""
 
+    /// When the Mac last started, in seconds since 1970.
+    static var bootTime: Int? {
+        var time = timeval()
+        var size = MemoryLayout<timeval>.size
+        guard sysctlbyname("kern.boottime", &time, &size, nil, 0) == 0, time.tv_sec > 0 else { return nil }
+        return Int(time.tv_sec)
+    }
+
     /// How many of the lowest-numbered cores are efficiency cores, on chips with two core
     /// types. Apple silicon numbers its efficiency cores first.
     static let efficiencyCoreCount: Int? = {

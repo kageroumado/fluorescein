@@ -14,6 +14,7 @@ do {
     case "top": try await TopCommand.run(arguments)
     case "temps": try await TempsCommand.run(arguments)
     case "diagnose": try await DiagnoseCommand.run(arguments)
+    case "history": try HistoryCommand.run(arguments)
     case "check": try await CheckCommand.run(arguments)
     case "watch": try await WatchCommand.run(arguments)
     case "thresholds": try ThresholdsCommand.list(arguments)
@@ -34,7 +35,7 @@ enum Usage {
     static let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "dev"
 
     static let short = """
-    usage: fluorescein [status | diagnose | top | temps | check | watch | thresholds | set | version | help] [--json]
+    usage: fluorescein [status | diagnose | history | top | temps | check | watch | thresholds | set | version | help] [--json]
     """
 
     static let full = """
@@ -43,6 +44,7 @@ enum Usage {
     USAGE:
       fluorescein [status] [--json] [--interval <seconds>]
       fluorescein diagnose [--json] [--interval <seconds>]
+      fluorescein history [--hours <n> | --days <n>] [--json]
       fluorescein top [--memory] [-n <count>] [--json] [--interval <seconds>]
       fluorescein temps [--json] [--rescan]
       fluorescein check [--json] [--interval <seconds>]
@@ -53,6 +55,10 @@ enum Usage {
     COMMANDS:
       status      CPU, GPU, memory, temperatures, fans, power, disks, battery, the
                   heaviest apps and what is wrong. The default command.
+      history     What the app recorded: problems and restarts, average load, the
+                  apps that used the most CPU time and wrote the most, and the busiest
+                  hours of the day. The last 24 hours unless told otherwise; 30 days
+                  are kept.
       diagnose    What is wrong, why, and the command that fixes it. Exits 1 when
                   something is slowing the Mac down, 0 when nothing is.
       top         The heaviest apps by CPU, or by memory with --memory. An app's figure

@@ -1,13 +1,13 @@
 import FluoresceinKit
+import Foundation
 import Observation
 import ServiceManagement
 
-/// Where the privileged helper stands with the system, and the steps that change it.
-///
-/// Registering asks macOS to list the helper under Login Items & Extensions, where the user
-/// switches it on. Nothing here runs anything as root.
+/// One of the app's registrations with the system, opening at login or the helper, and the
+/// steps that change it. Either one, once registered, is switched on by the user under
+/// System Settings › Login Items & Extensions.
 @Observable
-final class HelperStore {
+final class ServiceRegistration {
     enum State: Equatable {
         /// Never registered, or removed.
         case off
@@ -19,30 +19,29 @@ final class HelperStore {
     private(set) var state: State
     /// What went wrong with the last change, in the system's words.
     private(set) var failure: String?
-    /// Whether the popover should offer the helper. The user can decline once and for all.
+    /// The user turned down the popover's offer of it.
     private(set) var isOfferDeclined: Bool
 
-    @ObservationIgnored private let service = SMAppService.daemon(plistName: Helper.plistName)
+    @ObservationIgnored private let service: SMAppService
+    @ObservationIgnored private let declinedKey: String
 
-    private enum Key {
-        static let offerDeclined = "helperOfferDeclined"
-    }
-
-    init() {
+    init(_ service: SMAppService, declinedKey: String) {
+        self.service = service
+        self.declinedKey = declinedKey
         state = Self.state(of: service)
-        isOfferDeclined = UserDefaults.standard.bool(forKey: Key.offerDeclined)
+        isOfferDeclined = UserDefaults.standard.bool(forKey: declinedKey)
     }
 
     // MARK: - Intents
 
-    /// Reads the helper's standing again. Approval happens in System Settings and is not
-    /// announced, so this is called whenever the user comes back to the app.
+    /// Reads the standing again. Approval happens in System Settings and is not announced,
+    /// so this is called whenever the user comes back to the app.
     func refresh() {
         let current = Self.state(of: service)
         if state != current { state = current }
     }
 
-    /// Registers the helper and takes the user to where they allow it.
+    /// Registers, and takes the user to System Settings when macOS wants their approval.
     func turnOn() {
         do {
             try service.register()
@@ -57,11 +56,7 @@ final class HelperStore {
         }
     }
 
-    func openLoginItems() {
-        SMAppService.openSystemSettingsLoginItems()
-    }
-
-    func remove() async {
+    func turnOff() async {
         do {
             try await service.unregister()
             failure = nil
@@ -71,9 +66,13 @@ final class HelperStore {
         refresh()
     }
 
+    func openLoginItems() {
+        SMAppService.openSystemSettingsLoginItems()
+    }
+
     func declineOffer() {
         isOfferDeclined = true
-        UserDefaults.standard.set(true, forKey: Key.offerDeclined)
+        UserDefaults.standard.set(true, forKey: declinedKey)
     }
 
     private static func state(of service: SMAppService) -> State {
@@ -82,5 +81,19 @@ final class HelperStore {
         case .requiresApproval: .awaitingApproval
         default: .off
         }
+    }
+}
+
+/// The app's registrations with the system.
+@Observable
+final class SystemServices {
+    /// The app itself, opened at login.
+    let loginItem = ServiceRegistration(.mainApp, declinedKey: "loginItemOfferDeclined")
+    /// The read-only helper that sees system processes.
+    let helper = ServiceRegistration(.daemon(plistName: Helper.plistName), declinedKey: "helperOfferDeclined")
+
+    func refresh() {
+        loginItem.refresh()
+        helper.refresh()
     }
 }

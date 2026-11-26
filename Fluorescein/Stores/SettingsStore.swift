@@ -35,6 +35,12 @@ final class SettingsStore {
         commit(next)
     }
 
+    func setRecordsHistory(_ records: Bool) {
+        var next = settings
+        next.recordsHistory = records
+        commit(next)
+    }
+
     func setLimit(_ limit: Double, for metric: Metric) {
         var next = settings
         next[metric].limit = limit

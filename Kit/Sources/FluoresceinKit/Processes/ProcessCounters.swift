@@ -7,6 +7,15 @@ public struct ProcessSample: Codable, Sendable {
     public var pid: Int32
     /// Cumulative CPU time in nanoseconds.
     public var cpuTime: UInt64
+    /// CPU time of its children that have exited and been reaped, in nanoseconds. This is
+    /// where a build's compiler runs end up: too short-lived to be seen running, they are
+    /// counted in the process that started them.
+    /// Nil from a source that doesn't report it (`ps`, or a helper from an older build).
+    public var childCPUTime: UInt64?
+    /// The parent process, which takes over `cpuTime` when this one exits.
+    public var parent: Int32?
+    /// When the process started, in seconds since 1970.
+    public var started: Double?
     /// Memory in bytes: the physical footprint, or resident size when read through `ps`.
     public var memory: UInt64
     /// Cumulative bytes written to disk. Nil from a source that doesn't report it (`ps`).
@@ -36,13 +45,27 @@ enum ProcessCounters {
         }
         guard status == 0 else { return nil }
         // CPU times are in Mach time units, which are not nanoseconds on Apple silicon.
-        let ticks = info.ri_user_time + info.ri_system_time
+        func nanoseconds(_ ticks: UInt64) -> UInt64 {
+            ticks * timebase.numer / timebase.denom
+        }
+        let bsd = bsdInfo(of: pid)
         return ProcessSample(
             pid: pid,
-            cpuTime: ticks * timebase.numer / timebase.denom,
+            cpuTime: nanoseconds(info.ri_user_time + info.ri_system_time),
+            childCPUTime: nanoseconds(info.ri_child_user_time + info.ri_child_system_time),
+            parent: bsd?.parent,
+            started: bsd?.started,
             memory: info.ri_phys_footprint,
             bytesWritten: info.ri_diskio_byteswritten,
         )
+    }
+
+    /// A process's parent and start time.
+    static func bsdInfo(of pid: pid_t) -> (parent: pid_t, started: Double)? {
+        var info = proc_bsdinfo()
+        let size = Int32(MemoryLayout<proc_bsdinfo>.size)
+        guard proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, size) == size else { return nil }
+        return (pid_t(info.pbi_ppid), Double(info.pbi_start_tvsec) + Double(info.pbi_start_tvusec) / 1_000_000)
     }
 
     static func allPIDs() -> [pid_t] {

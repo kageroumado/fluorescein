@@ -84,6 +84,8 @@ public struct Threshold: Codable, Sendable, Equatable {
 /// What the user has chosen: one threshold per metric.
 public struct Settings: Codable, Sendable, Equatable {
     public var thresholds: [Metric: Threshold]
+    /// Whether the app keeps a history of readings, problems and app activity.
+    public var recordsHistory = true
 
     public init() {
         thresholds = Dictionary(uniqueKeysWithValues: Metric.allCases.map { ($0, $0.defaultThreshold) })
@@ -92,6 +94,7 @@ public struct Settings: Codable, Sendable, Equatable {
     public init(from decoder: any Decoder) throws {
         self.init()
         let container = try decoder.container(keyedBy: CodingKeys.self)
+        recordsHistory = try container.decodeIfPresent(Bool.self, forKey: .recordsHistory) ?? true
         let stored = try container.decodeIfPresent([String: Threshold].self, forKey: .thresholds) ?? [:]
         for (name, threshold) in stored {
             guard let metric = Metric(rawValue: name) else { continue }

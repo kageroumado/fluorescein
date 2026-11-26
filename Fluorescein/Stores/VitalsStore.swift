@@ -3,14 +3,18 @@ import Foundation
 import Observation
 import OSLog
 
-/// The machine's current readings, for the menu bar and the popover.
+/// The machine's current readings, for the menu bar and the popover, and the history kept
+/// of them.
 ///
 /// Readings arrive two ways. The system pushes thermal state, memory pressure, power source
 /// and volume changes, and those are applied as they come. CPU, GPU, temperature and memory
-/// figures exist only as counters to read, so they are sampled, and only while something
-/// shows them: every 2 seconds while the popover is open, every 10 while it is closed and a
-/// threshold is switched on (reading just the parts those thresholds need), and never
-/// while the displays are asleep.
+/// figures exist only as counters to read, so they are sampled, as often as something needs
+/// them:
+/// - every 2 seconds while the popover is open;
+/// - every 10 seconds while it is closed (30 in Low Power Mode), reading what the switched-on
+///   thresholds and the history need, with the apps once a minute;
+/// - once a minute while the displays sleep, for the history alone;
+/// - never, with every threshold off and the history off.
 @Observable
 final class VitalsStore {
     private(set) var cpu: CPULoad?
@@ -36,7 +40,8 @@ final class VitalsStore {
 
     @ObservationIgnored private let sampler = Sampler()
     @ObservationIgnored private unowned let settings: SettingsStore
-    @ObservationIgnored private unowned let helper: HelperStore
+    @ObservationIgnored private unowned let services: SystemServices
+    @ObservationIgnored private let history: HistoryRecorder
     @ObservationIgnored private var tracker = LimitTracker()
     @ObservationIgnored private var steadyFindings = Steadier<String>()
     @ObservationIgnored private var viewers = 0
@@ -50,14 +55,17 @@ final class VitalsStore {
     private enum Cadence: String {
         /// The popover is open.
         case viewing
-        /// Only the menu bar is showing, and a threshold needs watching.
+        /// Only the menu bar is showing.
         case watching
+        /// The displays are asleep, and only the history is being kept.
+        case dormant
 
         var interval: Duration {
             switch self {
             case .viewing: .seconds(2)
             // Low Power Mode is the user asking for less background work.
-            case .watching: ProcessInfo.processInfo.isLowPowerModeEnabled ? .seconds(30) : .seconds(10)
+            case .watching: .seconds(ProcessInfo.processInfo.isLowPowerModeEnabled ? 30 : 10)
+            case .dormant: .seconds(60)
             }
         }
 
@@ -66,13 +74,27 @@ final class VitalsStore {
             switch self {
             case .viewing: .milliseconds(200)
             case .watching: .seconds(2)
+            case .dormant: .seconds(10)
+            }
+        }
+
+        /// Every how many samples the apps are read: every one while they are on screen,
+        /// about once a minute otherwise.
+        var appsEvery: Int {
+            switch self {
+            case .viewing, .dormant: 1
+            case .watching: max(1, Int(60 / interval.components.seconds))
             }
         }
     }
 
-    init(settings: SettingsStore, helper: HelperStore) {
+    /// What the history reads: everything but the battery, which reports its own changes.
+    private static let historyScope: Scope = [.cpu, .gpu, .memory, .temperatures, .fans, .power, .disks]
+
+    init(settings: SettingsStore, services: SystemServices, history: HistoryRecorder) {
         self.settings = settings
-        self.helper = helper
+        self.services = services
+        self.history = history
         listen()
     }
 
@@ -85,8 +107,8 @@ final class VitalsStore {
 
     /// A view showing live readings appeared.
     func beginViewing() {
-        // The user may have allowed the helper in System Settings since the last look.
-        helper.refresh()
+        // The user may have allowed something in System Settings since the last look.
+        services.refresh()
         viewers += 1
         reschedule()
     }
@@ -99,11 +121,25 @@ final class VitalsStore {
 
     /// Carries out a finding's fix, then reads the machine again so the popover shows
     /// whether it worked.
-    func apply(_ remedy: Remedy) async {
+    func fix(_ finding: Finding) async {
+        guard let remedy = finding.remedy else { return }
         await RemedyRunner.run(remedy)
+        if settings.settings.recordsHistory {
+            await history.noteFix(remedy, forFinding: finding.id)
+        }
         guard let cadence = running else { return }
         try? await Task.sleep(for: .seconds(1))
-        await refresh(scope(for: cadence))
+        await refresh(scope(for: cadence, step: 0))
+    }
+
+    /// Deletes the history kept so far.
+    func clearHistory() async {
+        await history.clear()
+    }
+
+    /// Writes the history held in memory, for when the app quits.
+    func finishHistory() async {
+        await history.finish()
     }
 
     // MARK: - Pushed changes
@@ -138,10 +174,10 @@ final class VitalsStore {
                     self?.reschedule()
                 }
             },
-            Task(name: "Helper state") { [weak self, helper] in
+            Task(name: "Helper state") { [weak self, services] in
                 // A helper that has just been allowed should be used at once, not when the
                 // reader next thinks to try it.
-                for await state in Observations({ helper.state }) where state == .on {
+                for await state in Observations({ services.helper.state }) where state == .on {
                     await self?.sampler.retryHelper()
                 }
             },
@@ -155,6 +191,9 @@ final class VitalsStore {
 
     private func thresholdsChanged(_ settings: Settings) {
         assign(\.pastLimit, tracker.readings(settings).map(\.displayed))
+        if !settings.recordsHistory {
+            Task(name: "Stop recording") { [history] in await history.finish() }
+        }
         reschedule()
     }
 
@@ -173,18 +212,25 @@ final class VitalsStore {
     // MARK: - Sampling
 
     private var cadence: Cadence? {
-        guard areDisplaysAwake else { return nil }
+        let records = settings.settings.recordsHistory
+        guard areDisplaysAwake else { return records ? .dormant : nil }
         if viewers > 0 { return .viewing }
-        return settings.settings.enabledMetrics.isEmpty ? nil : .watching
+        return records || !settings.settings.enabledMetrics.isEmpty ? .watching : nil
     }
 
-    private func scope(for cadence: Cadence) -> Scope {
-        switch cadence {
-        case .viewing:
-            [.cpu, .gpu, .memory, .temperatures, .fans, .power, .disks, .apps]
-        case .watching:
-            settings.settings.enabledMetrics.reduce(into: Scope()) { $0.formUnion(Scope(for: $1)) }
+    /// What the `step`th sample of a run at `cadence` reads.
+    private func scope(for cadence: Cadence, step: Int) -> Scope {
+        let records = settings.settings.recordsHistory
+        var scope: Scope = switch cadence {
+        case .viewing: Self.historyScope
+        case .watching: settings.settings.enabledMetrics.reduce(into: records ? Self.historyScope : []) { $0.formUnion(Scope(for: $1)) }
+        case .dormant: Self.historyScope
         }
+        // The apps feed the popover's list, the diagnosis and the history.
+        if cadence == .viewing || (records && step % cadence.appsEvery == 0) {
+            scope.insert(.apps)
+        }
+        return scope
     }
 
     /// Starts, stops or re-paces the sampling loop to match who is looking.
@@ -196,10 +242,10 @@ final class VitalsStore {
         loop?.cancel()
         loop = wanted.map { cadence in
             Task(name: "Vitals sampling") { [weak self] in
-                var isFirst = true
+                var step = 0
                 while !Task.isCancelled {
-                    guard let pause = await self?.step(cadence, isFirst: isFirst) else { return }
-                    isFirst = false
+                    guard let pause = await self?.sample(cadence, step: step) else { return }
+                    step += 1
                     try? await Task.sleep(for: pause, tolerance: cadence.tolerance)
                 }
             }
@@ -207,13 +253,24 @@ final class VitalsStore {
     }
 
     /// Takes one sample and returns how long to wait before the next.
-    private func step(_ cadence: Cadence, isFirst: Bool) async -> Duration {
-        let scope = scope(for: cadence)
+    private func sample(_ cadence: Cadence, step: Int) async -> Duration {
+        let scope = scope(for: cadence, step: step)
         let vitals = await sampler.sample(scope)
         guard !Task.isCancelled else { return .zero }
         apply(vitals, scope: scope)
+        await keepHistory(of: vitals, scope: scope)
         // App loads need two reads; a short first wait fills the list soon after opening.
-        return isFirst && cadence == .viewing ? .milliseconds(600) : cadence.interval
+        return step == 0 && cadence == .viewing ? .milliseconds(600) : cadence.interval
+    }
+
+    private func keepHistory(of vitals: Vitals, scope: Scope) async {
+        // Taken whether or not the history is kept, so app activity never piles up.
+        let totals = scope.contains(.apps) ? await sampler.takeAppTotals() : []
+        guard settings.settings.recordsHistory else { return }
+        await history.record(vitals, apps: totals)
+        if scope.contains(.apps) {
+            await history.update(findings: findings)
+        }
     }
 
     private func apply(_ vitals: Vitals, scope: Scope) {

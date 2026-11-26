@@ -9,6 +9,12 @@ private func responsiblePID(for pid: pid_t) -> pid_t
 /// Adds up CPU time, memory and disk writes per app. This user's processes are read
 /// through `libproc`. The rest, which `libproc` refuses, come from the privileged helper
 /// when it is installed and from `ps` when it is not.
+///
+/// A process that starts and exits between two reads is never seen running. Its CPU time
+/// still counts: once its parent reaps it, the kernel adds that time to the parent's
+/// reaped-children total, and the parent's app is credited with the growth. A child that
+/// was seen running is subtracted from that growth, so no time counts twice. A process
+/// that started since the previous read is credited with all the time it has used.
 struct ProcessReader {
     /// What a process is called and which app answers for it. A process keeps both for its
     /// lifetime, so they are looked up once per pid.
@@ -37,21 +43,31 @@ struct ProcessReader {
     }
 
     /// A process's cumulative counters at the previous read.
-    private struct Counters {
+    struct Counters {
+        /// Its own CPU time and that of its reaped children, in nanoseconds.
         var cpuTime: UInt64
+        /// Whether `cpuTime` includes reaped children. A source without that counter (`ps`)
+        /// gives a different kind of total, and the two never make a rate.
+        var includesChildren: Bool
         /// Nil when the read came from a source without write counters.
         var bytesWritten: UInt64?
+        var parent: pid_t?
     }
 
     /// One read's running totals.
     private struct Tally {
         /// Nanoseconds since the previous read; nil on the first.
         var elapsed: UInt64?
+        /// When the previous read was taken, in seconds since 1970.
+        var since: Double?
         var counters: [pid_t: Counters] = [:]
         var groups: [Owner: Group] = [:]
         /// The responsible process each owner is named after.
         var leaders: [Owner: pid_t] = [:]
         var countedCPU = 0.0
+        /// CPU time already counted for children that exited since the previous read, by
+        /// parent. It reappears in the parent's reaped-children total.
+        var countedForExited: [pid_t: UInt64] = [:]
     }
 
     private enum Limit {
@@ -64,18 +80,23 @@ struct ProcessReader {
 
     private var previous: [pid_t: Counters] = [:]
     private var previousRead: UInt64?
+    private var previousReadDate: Double?
     private var identities: [pid_t: Identity] = [:]
     private let helper = HelperClient()
+    /// Each app's activity since the ledger was last taken, by name.
+    private var ledger: [String: AppTotal] = [:]
 
     /// The heaviest `limit` apps by CPU and by memory. `busyCores` is the whole machine's
     /// load in percent of one core; what the processes read here don't account for is
     /// reported as `otherCPU`.
     mutating func read(limit: Int, busyCores: Double?) -> AppReport {
         let now = DispatchTime.now().uptimeNanoseconds
-        var tally = Tally(elapsed: previousRead.map { now &- $0 })
+        var tally = Tally(elapsed: previousRead.map { now &- $0 }, since: previousReadDate)
+        let pids = ProcessCounters.allPIDs()
+        tally.countedForExited = countedForExited(present: Set(pids))
 
         var unreadable: [pid_t] = []
-        for pid in ProcessCounters.allPIDs() {
+        for pid in pids {
             if let sample = ProcessCounters.read(pid) {
                 count(sample, into: &tally)
             } else {
@@ -89,11 +110,18 @@ struct ProcessReader {
 
         previous = tally.counters
         previousRead = now
+        previousReadDate = Date.now.timeIntervalSince1970
         let leaders = Set(tally.leaders.values)
         identities = identities.filter { tally.counters[$0.key] != nil || leaders.contains($0.key) }
 
         let apps = tally.groups.compactMap { owner, group in
             tally.leaders[owner].map { load(of: group, leader: $0) }
+        }
+        if let elapsed = tally.elapsed {
+            let seconds = Double(elapsed) / 1_000_000_000
+            for app in apps {
+                ledger[app.name, default: AppTotal(app)].add(app, over: seconds)
+            }
         }
         let hasRates = tally.elapsed != nil
         let writers = apps.filter { $0.diskWrite >= Limit.notableDiskWrite }.sorted { $0.diskWrite > $1.diskWrite }
@@ -106,6 +134,44 @@ struct ProcessReader {
         )
     }
 
+    /// Each app's activity added up since the previous call. Every process walk adds to it,
+    /// whoever asked for the walk.
+    mutating func takeTotals() -> [AppTotal] {
+        defer { ledger = [:] }
+        return Array(ledger.values)
+    }
+
+    /// The CPU time a process used since `before`, in nanoseconds: the growth of its total,
+    /// less what its children that exited in between were already counted for. Nil when
+    /// the two totals are of different kinds, since their difference would be a
+    /// lifetime's worth of reaped children and not this interval's work. With no `before`,
+    /// the process is new and everything it shows is new.
+    static func cpuUsed(now: UInt64, includesChildren: Bool, before: Counters?, exitedChildren: UInt64) -> UInt64? {
+        if let before, before.includesChildren != includesChildren { return nil }
+        let alreadyCounted = (before?.cpuTime ?? 0) + exitedChildren
+        return now > alreadyCounted ? now - alreadyCounted : 0
+    }
+
+    /// The CPU time already counted for processes that exited since the previous read,
+    /// filed under the nearest ancestor still running: the one whose reaped-children total
+    /// it reappears in.
+    private func countedForExited(present: Set<pid_t>) -> [pid_t: UInt64] {
+        let exited = previous.filter { !present.contains($0.key) && $0.key != Limit.kernelPID }
+        var counted: [pid_t: UInt64] = [:]
+        for counters in exited.values {
+            var ancestor = counters.parent
+            var steps = 0
+            while let pid = ancestor, let above = exited[pid], steps < 64 {
+                ancestor = above.parent
+                steps += 1
+            }
+            if let ancestor {
+                counted[ancestor, default: 0] += counters.cpuTime
+            }
+        }
+        return counted
+    }
+
     /// Forgets that the helper was unreachable.
     func retryHelper() {
         helper.retry()
@@ -114,16 +180,28 @@ struct ProcessReader {
     /// Adds one process to its owner's totals.
     private mutating func count(_ sample: ProcessSample, into tally: inout Tally) {
         let pid = sample.pid
-        tally.counters[pid] = Counters(cpuTime: sample.cpuTime, bytesWritten: sample.bytesWritten)
+        let cpuTime = sample.cpuTime + (sample.childCPUTime ?? 0)
+        let includesChildren = sample.childCPUTime != nil
+        tally.counters[pid] = Counters(
+            cpuTime: cpuTime, includesChildren: includesChildren, bytesWritten: sample.bytesWritten, parent: sample.parent,
+        )
         var cpu = 0.0
         var diskWrite = 0.0
-        if let elapsed = tally.elapsed, elapsed > 0, let before = previous[pid] {
-            if sample.cpuTime >= before.cpuTime {
-                cpu = Double(sample.cpuTime - before.cpuTime) / Double(elapsed) * 100
+        // A process seen at the previous read has used what it gained since; one started
+        // after it has used everything it shows.
+        let seen = previous[pid]
+        let isNew = seen == nil && tally.since.flatMap { since in sample.started.map { $0 >= since } } == true
+        if let elapsed = tally.elapsed, elapsed > 0, seen != nil || isNew {
+            if let used = Self.cpuUsed(
+                now: cpuTime, includesChildren: includesChildren, before: seen,
+                exitedChildren: tally.countedForExited[pid] ?? 0,
+            ) {
+                cpu = Double(used) / Double(elapsed) * 100
             }
             // A rate needs the counter at both ends. After a read through `ps`, the first
             // one through the helper has only a lifetime total to show.
-            if let written = sample.bytesWritten, let writtenBefore = before.bytesWritten, written >= writtenBefore {
+            let writtenBefore = seen.map(\.bytesWritten) ?? 0
+            if let written = sample.bytesWritten, let writtenBefore, written >= writtenBefore {
                 diskWrite = Double(written - writtenBefore) / Double(elapsed) * 1_000_000_000
             }
         }

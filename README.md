@@ -23,6 +23,7 @@ Install the link from Settings, or run the tool inside the app bundle at `Conten
 fluorescein                      # everything, as text
 fluorescein --json               # everything, as JSON (°C and bytes)
 fluorescein diagnose             # what is wrong, why, and the command that fixes it
+fluorescein history --days 7      # what went wrong, load, heaviest apps, busiest hours
 fluorescein top -n 15 --memory   # heaviest apps
 fluorescein temps                # every temperature sensor
 fluorescein check                # exit 1 when a reading is past its limit
@@ -39,6 +40,12 @@ fluorescein set gpu-temperature off
 - Temperatures, fans and power come from the SMC; GPU load from the I/O Registry; per-app figures from `libproc`.
 - Other users' processes (WindowServer, Spotlight, Time Machine) are closed to `libproc`, and `sysmond` refuses clients without Apple's entitlement. With the helper installed they are read exactly; without it their CPU time and resident memory come from one `ps` call per sample, asked only for those processes.
 - `Diagnostician` is a pure function from one set of vitals to findings; `ProcessCatalog` holds the names, descriptions and fixes of process families.
+
+## History
+
+The app keeps 30 days in `~/Library/Application Support/Fluorescein/history.sqlite`: one row of readings a minute, each app's CPU time, memory and disk writes by the hour, every problem from when it was first found to when it cleared (with the fix applied, if any), and restarts. The History window (the clock in the popover) and `fluorescein history` read it. Settings switches it off or clears it.
+
+Recording costs one small write a minute. With the popover closed it reads every 10 seconds and walks the processes once a minute; while the displays sleep, once a minute. It records only while the app runs, so the popover offers to open the app at login.
 
 ## The helper
 

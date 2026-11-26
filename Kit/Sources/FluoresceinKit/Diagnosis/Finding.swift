@@ -2,7 +2,7 @@ import Foundation
 
 /// Something wrong with the machine, said the way a person would say it, with what to do.
 public struct Finding: Encodable, Sendable, Equatable, Identifiable {
-    public enum Severity: String, Encodable, Sendable, Comparable {
+    public enum Severity: String, Codable, Sendable, Comparable {
         /// Worth knowing; nothing is slow because of it yet.
         case notice
         /// The likely reason the Mac feels slow.

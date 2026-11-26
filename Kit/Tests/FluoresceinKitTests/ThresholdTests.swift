@@ -98,8 +98,9 @@ struct SettingsTests {
         var settings = Settings()
         settings[.cpuTemperature] = Threshold(isEnabled: false, limit: 95)
         let data = try JSONEncoder().encode(settings)
-        let json = try #require(JSONSerialization.jsonObject(with: data) as? [String: [String: Any]])
-        #expect(json["thresholds"]?["cpu-temperature"] != nil)
+        let json = try #require(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        #expect((json["thresholds"] as? [String: Any])?["cpu-temperature"] != nil)
+        #expect(json["recordsHistory"] as? Bool == true)
         #expect(try JSONDecoder().decode(Settings.self, from: data) == settings)
     }
 

@@ -67,6 +67,11 @@ public enum Format {
     }
 
     /// Time since boot in its two largest units: `12d 4h`, `3h 20m`, `45m`.
+    /// A length of time in its two largest units, down to seconds: `45s`, `12m`, `3h 20m`.
+    public static func span(_ seconds: TimeInterval) -> String {
+        seconds < 60 ? "\(Int(seconds.rounded()))s" : uptime(seconds)
+    }
+
     public static func uptime(_ seconds: TimeInterval) -> String {
         let minutes = Int(seconds) / 60
         let (days, hours) = (minutes / 1_440, minutes % 1_440 / 60)

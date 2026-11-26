@@ -203,10 +203,12 @@ struct ProcessTests {
 
     @Test
     func `ps lines parse with spaces in the path`() throws {
-        let sample = try #require(SystemProcessReader.sample("  579  92:24.56  13600 /Applications/Mullvad VPN.app/Contents/Resources/mullvad-daemon"))
+        let sample = try #require(SystemProcessReader.sample("  579     1  01:00:00  92:24.56  13600 /Applications/Mullvad VPN.app/Contents/Resources/mullvad-daemon", now: 10_000))
         #expect(sample.pid == 579)
         #expect(sample.cpuTime == 5_544_560_000_000)
         #expect(sample.memory == 13_600 * 1_024)
+        #expect(sample.parent == 1)
+        #expect(sample.started == 6_400)
         #expect(sample.path == "/Applications/Mullvad VPN.app/Contents/Resources/mullvad-daemon")
     }
 
