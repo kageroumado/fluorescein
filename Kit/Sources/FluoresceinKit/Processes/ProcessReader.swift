@@ -15,7 +15,7 @@ private func responsiblePID(for pid: pid_t) -> pid_t
 /// by another name are added up under that name, and the rest of macOS's own daemons under
 /// one "macOS services" row.
 ///
-/// Memory is still read per process. This user's processes are read through `libproc`.
+/// Memory is read per process. This user's processes are read through `libproc`.
 /// The rest, which `libproc` refuses, come from the privileged helper when it is installed
 /// and from `ps` when it is not.
 struct ProcessReader {
@@ -298,8 +298,8 @@ struct ProcessReader {
         return identity
     }
 
-    /// The script an interpreter was started with, by file name: `remind.py` for
-    /// `python3 -u /path/remind.py --once`, `http.server` for `python3 -m http.server`.
+    /// The script an interpreter was started with, by file name: `backup.py` for
+    /// `python3 -u /path/backup.py --once`, `http.server` for `python3 -m http.server`.
     static func script(arguments: [String]) -> String? {
         var rest = arguments.dropFirst()
         while let argument = rest.popFirst() {

@@ -240,7 +240,7 @@ public struct Battery: Codable, Sendable, Equatable {
 
 // MARK: - Apps
 
-/// An app and every process it is responsible for, added together.
+/// An app and everything it started, added together.
 public struct AppLoad: Codable, Sendable, Equatable, Identifiable {
     /// The process to address: the app itself, or the busiest member of a family.
     public var pid: Int32

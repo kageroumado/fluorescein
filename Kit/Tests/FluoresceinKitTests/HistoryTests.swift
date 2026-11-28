@@ -177,7 +177,7 @@ struct AttributionTests {
 
     @Test
     func `an interpreter is named after its script`() {
-        #expect(ProcessReader.script(arguments: ["python3", "-u", "/Users/x/remind/remind.py", "--once"]) == "remind.py")
+        #expect(ProcessReader.script(arguments: ["python3", "-u", "/Users/me/scripts/backup.py", "--once"]) == "backup.py")
         #expect(ProcessReader.script(arguments: ["python3", "-m", "http.server", "8000"]) == "http.server")
         #expect(ProcessReader.script(arguments: ["python3", "-c", "print(1)"]) == nil)
         #expect(ProcessReader.script(arguments: ["zsh"]) == nil)

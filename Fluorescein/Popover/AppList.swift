@@ -3,7 +3,7 @@ import FluoresceinKit
 import Propofol
 import SwiftUI
 
-/// The apps using the most CPU or memory, helpers counted with their app.
+/// The apps using the most CPU or memory, each with everything it started.
 struct AppList: View {
     @Environment(VitalsStore.self) private var store
     @State private var order = Order.cpu
@@ -115,8 +115,7 @@ private struct AppRow: View {
     }
 }
 
-/// CPU used by processes that started and finished between two samples, which is how
-/// builds and scripts run.
+/// CPU no app accounts for: work in coalitions that came and went between two samples.
 private struct OtherRow: View {
     let cpu: Double
 

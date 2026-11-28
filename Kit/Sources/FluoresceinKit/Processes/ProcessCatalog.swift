@@ -1,7 +1,7 @@
 import Foundation
 
 /// A process, or a family of them, that people know by another name than its executable's.
-/// `SimulatorTrampoline` means nothing to most; "iOS Simulators" does.
+/// `SimulatorTrampoline` means nothing to most; "iOS Simulator" does.
 struct KnownProcess: Sendable {
     /// Processes sharing an id are counted as one app.
     var id: String
