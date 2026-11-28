@@ -8,6 +8,7 @@ struct FluoresceinApp: App {
     @State private var settings: SettingsStore
     @State private var services: SystemServices
     @State private var vitals: VitalsStore
+    @State private var updates: UpdateStore
 
     init() {
         let settings = SettingsStore()
@@ -16,9 +17,13 @@ struct FluoresceinApp: App {
         _settings = State(initialValue: settings)
         _services = State(initialValue: services)
         _vitals = State(initialValue: vitals)
+        let updates = UpdateStore()
+        updates.start()
+        _updates = State(initialValue: updates)
         AppDelegate.vitals = vitals
         #if DEBUG
             AppDelegate.stagedServices = services
+            AppDelegate.stagedUpdates = updates
         #endif
     }
 
@@ -27,6 +32,7 @@ struct FluoresceinApp: App {
             PopoverView()
                 .environment(vitals)
                 .environment(services)
+                .environment(updates)
         } label: {
             MenuBarLabel(store: vitals)
         }
@@ -39,6 +45,7 @@ struct FluoresceinApp: App {
                 .environment(settings)
                 .environment(services)
                 .environment(vitals)
+                .environment(updates)
         }
     }
 }
@@ -49,6 +56,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     #if DEBUG
         /// The live services, for the screenshot stage.
         static var stagedServices: SystemServices?
+        static var stagedUpdates: UpdateStore?
     #endif
 
     func applicationDidFinishLaunching(_: Notification) {
@@ -64,8 +72,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         others.forEach { $0.terminate() }
 
         #if DEBUG
-            if let vitals = Self.vitals, let services = Self.stagedServices {
-                Stage.presentIfAsked(vitals: vitals, services: services)
+            if let vitals = Self.vitals, let services = Self.stagedServices, let updates = Self.stagedUpdates {
+                Stage.presentIfAsked(vitals: vitals, services: services, updates: updates)
             }
         #endif
     }

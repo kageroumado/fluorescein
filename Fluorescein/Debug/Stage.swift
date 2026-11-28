@@ -9,11 +9,11 @@
     enum Stage {
         private static var windows: [NSWindow] = []
 
-        static func presentIfAsked(vitals: VitalsStore, services: SystemServices) {
+        static func presentIfAsked(vitals: VitalsStore, services: SystemServices, updates: UpdateStore) {
             guard let directory = UserDefaults.standard.string(forKey: "FLUORESCEIN_STAGE") else { return }
             for dark in [false, true] {
                 let window = PopoverStageWindow(title: dark ? "Fluorescein stage dark" : "Fluorescein stage light", dark: dark) {
-                    PopoverView().environment(vitals).environment(services)
+                    PopoverView().environment(vitals).environment(services).environment(updates)
                 }
                 window.setFrameOrigin(NSPoint(x: dark ? 480 : 120, y: 160))
                 window.orderFront(nil)
@@ -22,7 +22,10 @@
             let folder = URL(filePath: directory, directoryHint: .isDirectory)
             writeStatusItems(to: folder)
             writeHistory(to: folder, services: services)
-            writeSetupOffer(to: folder, services: services)
+            writeSetupOffer(to: folder, services: services, updates: UpdateStore(), name: "setup-offer")
+            let staged = UpdateStore()
+            staged.stage(availableVersion: "1.1.0")
+            writeSetupOffer(to: folder, services: services, updates: staged, name: "update-offer")
         }
 
         /// The History window's content for the last day and week, drawn offscreen, light and
@@ -50,13 +53,15 @@
 
         /// The popover's setup card, drawn offscreen. Glass draws nothing there; the layout
         /// and the words do.
-        private static func writeSetupOffer(to directory: URL, services: SystemServices) {
-            let renderer = ImageRenderer(content: SetupOffer().environment(services).frame(width: 288).padding(16).background(.white))
+        private static func writeSetupOffer(to directory: URL, services: SystemServices, updates: UpdateStore, name: String) {
+            let renderer = ImageRenderer(
+                content: SetupOffer().environment(services).environment(updates).frame(width: 288).padding(16).background(.white),
+            )
             renderer.scale = 2
             guard let image = renderer.nsImage, let tiff = image.tiffRepresentation,
                   let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:])
             else { return }
-            try? png.write(to: directory.appending(path: "setup-offer.png"))
+            try? png.write(to: directory.appending(path: "\(name).png"))
         }
 
         /// The status item in its quiet state and with readings past their limits, enlarged on

@@ -71,11 +71,11 @@ private struct HelperRow: View {
     private static func explanation(_ state: ServiceRegistration.State) -> String {
         switch state {
         case .on:
-            "Reading system processes exactly, with what each writes to disk. It runs only while Fluorescein is asking, and can change nothing."
+            "Reading the memory of system processes and the kernel exactly. It runs only while Fluorescein is asking, and can change nothing."
         case .awaitingApproval:
             "Waiting for you to allow Fluorescein under Login Items & Extensions."
         case .off:
-            "Reads CPU, memory and disk activity of macOS's own processes, which need administrator rights to see. It runs only while Fluorescein is asking, and can change nothing."
+            "Reads the exact memory of macOS's own processes and the kernel, which needs administrator rights. Without it their memory is estimated. It runs only while Fluorescein is asking, and can change nothing."
         }
     }
 }

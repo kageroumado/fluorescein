@@ -5,6 +5,7 @@ import SwiftUI
 /// The window the status item opens.
 struct PopoverView: View {
     @Environment(VitalsStore.self) private var store
+    @Environment(UpdateStore.self) private var updates
 
     var body: some View {
         // Zero blend distance: at any larger one the footer's close-set controls pool into
@@ -22,7 +23,10 @@ struct PopoverView: View {
             .popoverContainer()
         }
         .frame(width: Theme.popoverWidth)
-        .onAppear { store.beginViewing() }
+        .onAppear {
+            store.beginViewing()
+            updates.popoverOpened()
+        }
         .onDisappear { store.endViewing() }
     }
 }

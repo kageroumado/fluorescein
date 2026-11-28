@@ -44,6 +44,7 @@ final class VitalsStore {
     @ObservationIgnored private let history: HistoryRecorder
     @ObservationIgnored private var tracker = LimitTracker()
     @ObservationIgnored private var steadyFindings = Steadier<String>()
+    @ObservationIgnored private var helperWatch = HelperWatch()
     @ObservationIgnored private var viewers = 0
     @ObservationIgnored private var areDisplaysAwake = true
     @ObservationIgnored private var running: Cadence?
@@ -278,12 +279,30 @@ final class VitalsStore {
         if let fans = vitals.fans { assign(\.fans, fans) }
         if let watts = vitals.systemWatts { assign(\.systemWatts, watts) }
         if let disks = vitals.disks { assign(\.disks, disks) }
-        if let apps = vitals.apps { assign(\.apps, apps) }
+        if let apps = vitals.apps {
+            assign(\.apps, apps)
+            watchHelper(apps, at: vitals.timestamp)
+        }
         if scope.contains(.battery) { assign(\.battery, vitals.battery) }
         assign(\.thermalState, vitals.thermalState)
         assign(\.pastLimit, tracker.update(with: vitals, settings: settings.settings).map(\.displayed))
         if scope.contains(.apps) {
             diagnose(vitals)
+        }
+    }
+
+    /// Renews the helper's registration once it has been switched on and silent for long
+    /// enough that launchd must be refusing it.
+    private func watchHelper(_ apps: AppReport, at time: Date) {
+        guard services.helper.state == .on else {
+            helperWatch.reset()
+            return
+        }
+        guard helperWatch.note(answered: apps.systemProcesses == .helper, at: time) else { return }
+        Self.log.notice("The helper has not answered for \(HelperWatch.patience) seconds; renewing its registration")
+        Task(name: "Renew the helper") { [services, sampler] in
+            await services.helper.renew()
+            await sampler.retryHelper()
         }
     }
 

@@ -1,12 +1,13 @@
 import Propofol
 import SwiftUI
 
-/// Offers what Fluorescein needs from the system, one thing at a time: opening at login
-/// first, since nothing is noticed or recorded while the app is closed, then the helper.
-/// Each offer stays until it is taken or turned down, and while macOS waits for the user's
-/// approval the card points at System Settings.
+/// Offers what Fluorescein needs, one thing at a time: a new version, opening at login,
+/// since nothing is noticed or recorded while the app is closed, then the helper. Each offer
+/// stays until it is taken or turned down, and while macOS waits for the user's approval the
+/// card points at System Settings.
 struct SetupOffer: View {
     @Environment(SystemServices.self) private var services
+    @Environment(UpdateStore.self) private var updates
 
     var body: some View {
         let loginItem = services.loginItem
@@ -19,6 +20,13 @@ struct SetupOffer: View {
                 action: "Open Login Items",
                 perform: loginItem.openLoginItems,
             )
+        } else if let version = updates.availableVersion {
+            OfferCard(
+                title: "Fluorescein \(version) is available",
+                detail: updates.phase.failure ?? "It installs itself while the Mac is idle, or now.",
+                action: updates.phase == .installing ? "Installing…" : "Update Now",
+                perform: { Task(name: "Update now") { await updates.updateNow() } },
+            )
         } else if loginItem.state == .off, !loginItem.isOfferDeclined {
             OfferCard(
                 title: "Open Fluorescein at login",
@@ -29,9 +37,9 @@ struct SetupOffer: View {
             )
         } else if helper.state == .off, !helper.isOfferDeclined {
             OfferCard(
-                title: "See what macOS itself is doing",
+                title: "See macOS's own memory exactly",
                 detail: helper.failure
-                    ?? "A helper reads system processes and what every app writes to disk, which need administrator rights. It can change nothing.",
+                    ?? "A helper reads the memory of system processes and the kernel, which needs administrator rights. It can change nothing.",
                 action: "Turn On",
                 perform: helper.turnOn,
                 decline: helper.declineOffer,

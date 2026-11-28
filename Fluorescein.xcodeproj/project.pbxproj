@@ -17,6 +17,7 @@
 		4C982FFB93689CD54CC47F61 /* GaugeGrid.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1312B8BDFF5191D2EC2366F5 /* GaugeGrid.swift */; };
 		518CEC7FE100DC3440CF276A /* HistoryCommand.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3F3FA9276E310135C29637A /* HistoryCommand.swift */; };
 		6016551943F39899B8A22069 /* SystemServiceRows.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31A08D1D70A296F901C1DD2B /* SystemServiceRows.swift */; };
+		505B237061B9948CA0CC4621 /* UpdateRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B8065C101FFFCBF4A13840D /* UpdateRow.swift */; };
 		6207588E177D212966DECF0D /* AppList.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F7033AA78325056204D00C6 /* AppList.swift */; };
 		629EB6489BE1214ABBD53F5C /* Fluorescein.icon in Resources */ = {isa = PBXBuildFile; fileRef = B9CC9AFA6045D156F84665C8 /* Fluorescein.icon */; };
 		666BBA95D7D910081A4455B3 /* Stage.swift in Sources */ = {isa = PBXBuildFile; fileRef = 13BC8CFBDA58F6206A664308 /* Stage.swift */; };
@@ -35,10 +36,12 @@
 		D64059F9B76CE24923B33835 /* Glyph.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98359B79A34A2413B9CB4F1B /* Glyph.swift */; };
 		DCBD8F028C9879937443F7C5 /* VitalsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F0BB5AB77CA20D90F741405 /* VitalsStore.swift */; };
 		DFD9D3713AECCC7600BD58A1 /* ServiceRegistration.swift in Sources */ = {isa = PBXBuildFile; fileRef = F35F74EDFA5EE3475793DF10 /* ServiceRegistration.swift */; };
+		9DD9405CB54AC4D1D2DA1CBB /* UpdateStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 97B7148C764944FC9D38F9A0 /* UpdateStore.swift */; };
 		E052CCB03649BCBA6C72E9B3 /* SettingsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59457A2B2FB81E618FBA5FA1 /* SettingsStore.swift */; };
 		E193EDE60C2900EBEFEF100A /* Output.swift in Sources */ = {isa = PBXBuildFile; fileRef = 137ADC319451B37C6AAE3AF8 /* Output.swift */; };
 		E79EF756E3802BD97CEBB236 /* RemedyRunner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59C6BF5114B941D1C1B4F1DA /* RemedyRunner.swift */; };
 		E9E4291B4C247A979C142D9D /* Propofol in Frameworks */ = {isa = PBXBuildFile; productRef = 4B996FE5473C0B1C7B31DA3C /* Propofol */; };
+		7A11F00D0000000000000001 /* TiptoeGitHub in Frameworks */ = {isa = PBXBuildFile; productRef = 7A11F00D0000000000000002 /* TiptoeGitHub */; };
 		EBADDC42527E59B3003DE691 /* Commands.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0C31544DEF24813DBC78F9C /* Commands.swift */; };
 		EF7508B3A38E451B9AC9391E /* WorkspaceEvents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 025B437ADF0097E55BEA38B2 /* WorkspaceEvents.swift */; };
 		F4803807D6F63033911155A3 /* FluoresceinApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5789C9C117D967F5DE7AC729 /* FluoresceinApp.swift */; };
@@ -107,6 +110,7 @@
 		2653D87245C5E148CF2F0CA3 /* Fluorescein.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Fluorescein.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		2CD2DE6C9B126B10D428C31F /* fluorescein-helper */ = {isa = PBXFileReference; includeInIndex = 0; path = "fluorescein-helper"; sourceTree = BUILT_PRODUCTS_DIR; };
 		31A08D1D70A296F901C1DD2B /* SystemServiceRows.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemServiceRows.swift; sourceTree = "<group>"; };
+		1B8065C101FFFCBF4A13840D /* UpdateRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateRow.swift; sourceTree = "<group>"; };
 		3D478B27C62687F07FB7F34E /* glass.kagerou.fluorescein.helper.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = glass.kagerou.fluorescein.helper.plist; sourceTree = "<group>"; };
 		470A63732C286EC4E423AA21 /* HistorySection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistorySection.swift; sourceTree = "<group>"; };
 		4B936B7D152FFBB1D154E10B /* Sparkline.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sparkline.swift; sourceTree = "<group>"; };
@@ -132,6 +136,7 @@
 		CE0055BD1176D58FC548EA8B /* PopoverView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PopoverView.swift; sourceTree = "<group>"; };
 		F1665F2407A31F45FE39673B /* Theme+Fluorescein.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Theme+Fluorescein.swift"; sourceTree = "<group>"; };
 		F35F74EDFA5EE3475793DF10 /* ServiceRegistration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServiceRegistration.swift; sourceTree = "<group>"; };
+		97B7148C764944FC9D38F9A0 /* UpdateStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateStore.swift; sourceTree = "<group>"; };
 		F47906D7A7D7CE0C45975593 /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -158,6 +163,7 @@
 			files = (
 				73AC44AF59A767A0ACB64784 /* FluoresceinKit in Frameworks */,
 				E9E4291B4C247A979C142D9D /* Propofol in Frameworks */,
+				7A11F00D0000000000000001 /* TiptoeGitHub in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -198,6 +204,7 @@
 				470A63732C286EC4E423AA21 /* HistorySection.swift */,
 				9C7AADD2C6E5A70241DE6CC5 /* SettingsView.swift */,
 				31A08D1D70A296F901C1DD2B /* SystemServiceRows.swift */,
+				1B8065C101FFFCBF4A13840D /* UpdateRow.swift */,
 			);
 			path = Settings;
 			sourceTree = "<group>";
@@ -294,6 +301,7 @@
 			children = (
 				59C6BF5114B941D1C1B4F1DA /* RemedyRunner.swift */,
 				F35F74EDFA5EE3475793DF10 /* ServiceRegistration.swift */,
+				97B7148C764944FC9D38F9A0 /* UpdateStore.swift */,
 				59457A2B2FB81E618FBA5FA1 /* SettingsStore.swift */,
 				6F0BB5AB77CA20D90F741405 /* VitalsStore.swift */,
 				025B437ADF0097E55BEA38B2 /* WorkspaceEvents.swift */,
@@ -344,6 +352,7 @@
 			packageProductDependencies = (
 				11273D9527F648670A3A6452 /* FluoresceinKit */,
 				4B996FE5473C0B1C7B31DA3C /* Propofol */,
+				7A11F00D0000000000000002 /* TiptoeGitHub */,
 			);
 			productName = Fluorescein;
 			productReference = 2653D87245C5E148CF2F0CA3 /* Fluorescein.app */;
@@ -402,6 +411,7 @@
 			minimizedProjectReferenceProxies = 1;
 			packageReferences = (
 				0F7C02D618A4B5E131556463 /* XCRemoteSwiftPackageReference "propofol" */,
+				7A11F00D0000000000000003 /* XCRemoteSwiftPackageReference "Tiptoe" */,
 				55498617B89160E79E811578 /* XCLocalSwiftPackageReference "Kit" */,
 			);
 			preferredProjectObjectVersion = 77;
@@ -446,12 +456,14 @@
 				821E23A44A3689F5279124F3 /* PopoverView.swift in Sources */,
 				E79EF756E3802BD97CEBB236 /* RemedyRunner.swift in Sources */,
 				DFD9D3713AECCC7600BD58A1 /* ServiceRegistration.swift in Sources */,
+				9DD9405CB54AC4D1D2DA1CBB /* UpdateStore.swift in Sources */,
 				E052CCB03649BCBA6C72E9B3 /* SettingsStore.swift in Sources */,
 				D19C162021D7F0B2052CF565 /* SettingsView.swift in Sources */,
 				F712A627BB329F03FC2C6E99 /* SetupOffer.swift in Sources */,
 				1855A65DA6ED142BF9AE0946 /* Sparkline.swift in Sources */,
 				666BBA95D7D910081A4455B3 /* Stage.swift in Sources */,
 				6016551943F39899B8A22069 /* SystemServiceRows.swift in Sources */,
+				505B237061B9948CA0CC4621 /* UpdateRow.swift in Sources */,
 				3E40AD47B80316D8B5210202 /* Theme+Fluorescein.swift in Sources */,
 				DCBD8F028C9879937443F7C5 /* VitalsStore.swift in Sources */,
 				EF7508B3A38E451B9AC9391E /* WorkspaceEvents.swift in Sources */,
@@ -787,6 +799,17 @@
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCRemoteSwiftPackageReference section */
+		7A11F00D0000000000000003 /* XCRemoteSwiftPackageReference "Tiptoe" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/artginzburg/Tiptoe";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 1.2.0;
+			};
+			traits = (
+				GitHubSupport,
+			);
+		};
 		0F7C02D618A4B5E131556463 /* XCRemoteSwiftPackageReference "propofol" */ = {
 			isa = XCRemoteSwiftPackageReference;
 			repositoryURL = "https://github.com/kageroumado/propofol.git";
@@ -805,6 +828,11 @@
 		188B1D07F241888077AD0423 /* FluoresceinKit */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = FluoresceinKit;
+		};
+		7A11F00D0000000000000002 /* TiptoeGitHub */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 7A11F00D0000000000000003 /* XCRemoteSwiftPackageReference "Tiptoe" */;
+			productName = TiptoeGitHub;
 		};
 		4B996FE5473C0B1C7B31DA3C /* Propofol */ = {
 			isa = XCSwiftPackageProductDependency;

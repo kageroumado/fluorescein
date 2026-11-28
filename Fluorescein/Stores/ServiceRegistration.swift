@@ -66,6 +66,20 @@ final class ServiceRegistration {
         refresh()
     }
 
+    /// Registers again from scratch, for a helper launchd refuses to start because it was
+    /// registered by a build signed differently (see `HelperWatch`). It opens nothing: when
+    /// macOS asks for approval again, the popover's card says so.
+    func renew() async {
+        try? await service.unregister()
+        do {
+            try service.register()
+            failure = nil
+        } catch {
+            failure = service.status == .requiresApproval ? nil : error.localizedDescription
+        }
+        refresh()
+    }
+
     func openLoginItems() {
         SMAppService.openSystemSettingsLoginItems()
     }

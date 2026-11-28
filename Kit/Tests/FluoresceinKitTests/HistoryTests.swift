@@ -195,3 +195,26 @@ struct AttributionTests {
         #expect(!ProcessReader.isSystemDaemon("/opt/homebrew/bin/python3"))
     }
 }
+
+struct HelperWatchTests {
+    private let start = Date(timeIntervalSince1970: 1_000_000)
+
+    /// Feeds the watch one read per entry, `(answered, seconds after start)`, and returns
+    /// which reads asked for a renewal.
+    private func renewals(_ reads: [(Bool, TimeInterval)]) -> [Bool] {
+        var watch = HelperWatch()
+        return reads.map { watch.note(answered: $0.0, at: start.addingTimeInterval($0.1)) }
+    }
+
+    @Test
+    func `a helper silent past the patience is renewed once`() {
+        let patience = HelperWatch.patience
+        #expect(renewals([(false, 0), (false, patience - 1), (false, patience), (false, patience * 3)]) == [false, false, true, false])
+    }
+
+    @Test
+    func `an answer ends the silence`() {
+        let patience = HelperWatch.patience
+        #expect(renewals([(false, 0), (true, 60), (false, patience + 30), (false, 2 * patience + 30)]) == [false, false, false, true])
+    }
+}

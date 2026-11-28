@@ -20,6 +20,9 @@ struct SettingsView: View {
             Section("Command line") {
                 CommandLineToolRow()
             }
+            Section {
+                UpdateRow()
+            }
         }
         .formStyle(.grouped)
         .frame(width: 480)
