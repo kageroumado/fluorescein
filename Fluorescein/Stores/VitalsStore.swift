@@ -175,6 +175,10 @@ final class VitalsStore {
                     self?.reschedule()
                 }
             },
+            Task(name: "Renew the helper after an update") { [weak self, services] in
+                await services.renewHelperAfterUpdate()
+                await self?.sampler.retryHelper()
+            },
             Task(name: "Helper state") { [weak self, services] in
                 // A helper that has just been allowed should be used at once, not when the
                 // reader next thinks to try it.
@@ -294,6 +298,10 @@ final class VitalsStore {
     /// Renews the helper's registration once it has been switched on and silent for long
     /// enough that launchd must be refusing it.
     private func watchHelper(_ apps: AppReport, at time: Date) {
+        #if DEBUG
+            // A development build must not take the registration from the installed app.
+            return
+        #endif
         guard services.helper.state == .on else {
             helperWatch.reset()
             return
