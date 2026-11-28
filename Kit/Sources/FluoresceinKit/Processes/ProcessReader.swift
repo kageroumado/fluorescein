@@ -6,29 +6,45 @@ import Foundation
 @_silgen_name("responsibility_get_pid_responsible_for_pid")
 private func responsiblePID(for pid: pid_t) -> pid_t
 
-/// Adds up CPU time, memory and disk writes per app. This user's processes are read
-/// through `libproc`. The rest, which `libproc` refuses, come from the privileged helper
-/// when it is installed and from `ps` when it is not.
+/// Adds up CPU time, memory and disk writes per app.
 ///
-/// A process that starts and exits between two reads is never seen running. Its CPU time
-/// still counts: once its parent reaps it, the kernel adds that time to the parent's
-/// reaped-children total, and the parent's app is credited with the growth. A child that
-/// was seen running is subtracted from that growth, so no time counts twice. A process
-/// that started since the previous read is credited with all the time it has used.
+/// Work is counted by coalition (see `Coalitions`): an app's coalition holds the app, its
+/// helpers and XPC services, and everything those started, so the compilers a build runs
+/// count for the app that ran the build, even when each lives for less than a second. A
+/// coalition is named after the app at its head. Families of system processes people know
+/// by another name are added up under that name, and the rest of macOS's own daemons under
+/// one "macOS services" row.
+///
+/// Memory is still read per process. This user's processes are read through `libproc`.
+/// The rest, which `libproc` refuses, come from the privileged helper when it is installed
+/// and from `ps` when it is not.
 struct ProcessReader {
-    /// What a process is called and which app answers for it. A process keeps both for its
-    /// lifetime, so they are looked up once per pid.
+    /// What a process is called and which app answers for it. A process keeps all of them
+    /// for its lifetime, so they are looked up once per pid.
     private struct Identity {
         var responsible: pid_t
         var executable: String
         var path: String?
+        var coalition: UInt64?
         var known: KnownProcess?
+        /// The script an interpreter is running, by file name.
+        var script: String?
     }
 
-    /// What processes are added up under: a catalogued family, or one responsible process.
+    /// What work is added up under: a catalogued family, one app's coalition, or a single
+    /// process the coalition of which could not be read.
     private enum Owner: Hashable {
         case family(String)
+        case coalition(UInt64)
         case process(pid_t)
+    }
+
+    /// A coalition's place in the report, kept between reads so that a coalition whose
+    /// last process has exited is still credited to the app it ran for.
+    private struct CoalitionRecord {
+        var owner: Owner
+        var leader: pid_t
+        var usage: Coalitions.Usage
     }
 
     private struct Group {
@@ -40,34 +56,15 @@ struct ProcessReader {
         var instances = 0
         var busiest: (pid: pid_t, name: String, cpu: Double)?
         var isForeign = false
-    }
-
-    /// A process's cumulative counters at the previous read.
-    struct Counters {
-        /// Its own CPU time and that of its reaped children, in nanoseconds.
-        var cpuTime: UInt64
-        /// Whether `cpuTime` includes reaped children. A source without that counter (`ps`)
-        /// gives a different kind of total, and the two never make a rate.
-        var includesChildren: Bool
-        /// Nil when the read came from a source without write counters.
-        var bytesWritten: UInt64?
-        var parent: pid_t?
+        /// The process the group is named after.
+        var leader: pid_t?
     }
 
     /// One read's running totals.
     private struct Tally {
-        /// Nanoseconds since the previous read; nil on the first.
-        var elapsed: UInt64?
-        /// When the previous read was taken, in seconds since 1970.
-        var since: Double?
-        var counters: [pid_t: Counters] = [:]
         var groups: [Owner: Group] = [:]
-        /// The responsible process each owner is named after.
-        var leaders: [Owner: pid_t] = [:]
+        /// CPU accounted to some group, in percent of one core.
         var countedCPU = 0.0
-        /// CPU time already counted for children that exited since the previous read, by
-        /// parent. It reappears in the parent's reaped-children total.
-        var countedForExited: [pid_t: UInt64] = [:]
     }
 
     private enum Limit {
@@ -78,7 +75,12 @@ struct ProcessReader {
         static let kernelPID: pid_t = 0
     }
 
-    private var previous: [pid_t: Counters] = [:]
+    /// Each process's own CPU time at the previous read, in nanoseconds.
+    private var previousCPU: [pid_t: UInt64] = [:]
+    private var coalitions: [UInt64: CoalitionRecord] = [:]
+    /// The highest coalition id at the previous read. The kernel numbers coalitions in
+    /// order, so one above it was created since.
+    private var newestCoalition: UInt64 = 0
     private var previousRead: UInt64?
     private var previousReadDate: Double?
     private var identities: [pid_t: Identity] = [:]
@@ -87,51 +89,103 @@ struct ProcessReader {
     private var ledger: [String: AppTotal] = [:]
 
     /// The heaviest `limit` apps by CPU and by memory. `busyCores` is the whole machine's
-    /// load in percent of one core; what the processes read here don't account for is
+    /// load in percent of one core; what the coalitions read here don't account for is
     /// reported as `otherCPU`.
     mutating func read(limit: Int, busyCores: Double?) -> AppReport {
         let now = DispatchTime.now().uptimeNanoseconds
-        var tally = Tally(elapsed: previousRead.map { now &- $0 }, since: previousReadDate)
-        let pids = ProcessCounters.allPIDs()
-        tally.countedForExited = countedForExited(present: Set(pids))
+        let elapsed = previousRead.map { Double(now &- $0) }
+        let (samples, source) = readSamples()
+        let tally = tally(samples, elapsed: elapsed, since: previousReadDate)
 
-        var unreadable: [pid_t] = []
-        for pid in pids {
-            if let sample = ProcessCounters.read(pid) {
-                count(sample, into: &tally)
-            } else {
-                unreadable.append(pid)
-            }
-        }
-        let helped = helper.samples(of: unreadable + [Limit.kernelPID])
-        for sample in helped ?? SystemProcessReader.read(unreadable) {
-            count(sample, into: &tally)
-        }
-
-        previous = tally.counters
         previousRead = now
         previousReadDate = Date.now.timeIntervalSince1970
-        let leaders = Set(tally.leaders.values)
-        identities = identities.filter { tally.counters[$0.key] != nil || leaders.contains($0.key) }
+        let leaders = Set(tally.groups.values.compactMap(\.leader))
+        identities = identities.filter { previousCPU[$0.key] != nil || leaders.contains($0.key) }
 
         let apps = tally.groups.compactMap { owner, group in
-            tally.leaders[owner].map { load(of: group, leader: $0) }
+            group.leader.map { load(of: group, owner: owner, leader: $0) }
         }
-        if let elapsed = tally.elapsed {
-            let seconds = Double(elapsed) / 1_000_000_000
+        if let elapsed {
             for app in apps {
-                ledger[app.name, default: AppTotal(app)].add(app, over: seconds)
+                ledger[app.name, default: AppTotal(app)].add(app, over: elapsed / 1_000_000_000)
             }
         }
-        let hasRates = tally.elapsed != nil
+        let hasRates = elapsed != nil
         let writers = apps.filter { $0.diskWrite >= Limit.notableDiskWrite }.sorted { $0.diskWrite > $1.diskWrite }
         return AppReport(
             byCPU: hasRates ? Array(apps.filter { $0.cpu > 0 }.sorted { $0.cpu > $1.cpu }.prefix(limit)) : [],
             byMemory: Array(apps.sorted { $0.memory > $1.memory }.prefix(limit)),
             byDiskWrite: Array(writers.prefix(Limit.writerCount)),
             otherCPU: hasRates ? busyCores.map { max(0, $0 - tally.countedCPU).rounded(places: 1) } : nil,
-            systemProcesses: helped == nil ? .ps : .helper,
+            systemProcesses: source,
         )
+    }
+
+    /// Every process's counters: this user's through `libproc`, the rest through the
+    /// helper, or `ps` without it.
+    private func readSamples() -> ([ProcessSample], SystemProcessSource) {
+        var samples: [ProcessSample] = []
+        var unreadable: [pid_t] = []
+        for pid in ProcessCounters.allPIDs() {
+            if let sample = ProcessCounters.read(pid) {
+                samples.append(sample)
+            } else {
+                unreadable.append(pid)
+            }
+        }
+        let helped = helper.samples(of: unreadable + [Limit.kernelPID])
+        return (samples + (helped ?? SystemProcessReader.read(unreadable)), helped == nil ? .ps : .helper)
+    }
+
+    /// Adds up one read: each coalition's work since the previous read under its owner,
+    /// and each process's memory under its coalition's owner.
+    private mutating func tally(_ samples: [ProcessSample], elapsed: Double?, since: Double?) -> Tally {
+        var tally = Tally()
+        var members: [UInt64: [ProcessSample]] = [:]
+        var currentCPU: [pid_t: UInt64] = [:]
+        for sample in samples {
+            currentCPU[sample.pid] = sample.cpuTime
+            let identity = identity(of: sample.pid, path: sample.path)
+            if let coalition = identity.coalition {
+                members[coalition, default: []].append(sample)
+            } else {
+                var group = tally.groups[.process(sample.pid)] ?? Group(leader: sample.pid)
+                let cpu = elapsed.flatMap { ownCPU(of: sample, over: $0, since: since) }
+                group.cpu += cpu ?? 0
+                tally.countedCPU += cpu ?? 0
+                add(sample, cpu: cpu, to: &group, identity: identity, family: nil)
+                tally.groups[.process(sample.pid)] = group
+            }
+        }
+
+        var current: [UInt64: CoalitionRecord] = [:]
+        for id in Set(members.keys).union(coalitions.keys) {
+            // A coalition with no process left is still read once more, for the work its
+            // last processes did before they exited.
+            guard let usage = Coalitions.usage(of: id),
+                  let (owner, leader) = members[id].map({ placement(of: id, members: $0) }) ?? coalitions[id].map({ ($0.owner, $0.leader) })
+            else { continue }
+            current[id] = CoalitionRecord(owner: owner, leader: leader, usage: usage)
+            var group = tally.groups[owner] ?? Group(leader: leader)
+            let used = Coalitions.used(usage, since: coalitions[id]?.usage, isNew: id > newestCoalition)
+            if let elapsed, elapsed > 0, let used {
+                let cpu = Double(used.cpuTime) / elapsed * 100
+                group.cpu += cpu
+                group.diskWrite += Double(used.bytesWritten) / elapsed * 1_000_000_000
+                tally.countedCPU += cpu
+            }
+            let family: KnownProcess? = if case let .family(id) = owner { ProcessCatalog.entry(forFamily: id) } else { nil }
+            for sample in members[id] ?? [] {
+                let cpu = elapsed.flatMap { ownCPU(of: sample, over: $0, since: since) }
+                add(sample, cpu: cpu, to: &group, identity: identity(of: sample.pid, path: sample.path), family: family)
+            }
+            tally.groups[owner] = group
+        }
+
+        coalitions = current
+        newestCoalition = max(newestCoalition, current.keys.max() ?? 0)
+        previousCPU = currentCPU
+        return tally
     }
 
     /// Each app's activity added up since the previous call. Every process walk adds to it,
@@ -141,99 +195,62 @@ struct ProcessReader {
         return Array(ledger.values)
     }
 
-    /// The CPU time a process used since `before`, in nanoseconds: the growth of its total,
-    /// less what its children that exited in between were already counted for. Nil when
-    /// the two totals are of different kinds, since their difference would be a
-    /// lifetime's worth of reaped children and not this interval's work. With no `before`,
-    /// the process is new and everything it shows is new.
-    static func cpuUsed(now: UInt64, includesChildren: Bool, before: Counters?, exitedChildren: UInt64) -> UInt64? {
-        if let before, before.includesChildren != includesChildren { return nil }
-        let alreadyCounted = (before?.cpuTime ?? 0) + exitedChildren
-        return now > alreadyCounted ? now - alreadyCounted : 0
-    }
-
-    /// The CPU time already counted for processes that exited since the previous read,
-    /// filed under the nearest ancestor still running: the one whose reaped-children total
-    /// it reappears in.
-    private func countedForExited(present: Set<pid_t>) -> [pid_t: UInt64] {
-        let exited = previous.filter { !present.contains($0.key) && $0.key != Limit.kernelPID }
-        var counted: [pid_t: UInt64] = [:]
-        for counters in exited.values {
-            var ancestor = counters.parent
-            var steps = 0
-            while let pid = ancestor, let above = exited[pid], steps < 64 {
-                ancestor = above.parent
-                steps += 1
-            }
-            if let ancestor {
-                counted[ancestor, default: 0] += counters.cpuTime
-            }
-        }
-        return counted
-    }
-
     /// Forgets that the helper was unreachable.
     func retryHelper() {
         helper.retry()
     }
 
-    /// Adds one process to its owner's totals.
-    private mutating func count(_ sample: ProcessSample, into tally: inout Tally) {
-        let pid = sample.pid
-        let cpuTime = sample.cpuTime + (sample.childCPUTime ?? 0)
-        let includesChildren = sample.childCPUTime != nil
-        tally.counters[pid] = Counters(
-            cpuTime: cpuTime, includesChildren: includesChildren, bytesWritten: sample.bytesWritten, parent: sample.parent,
-        )
-        var cpu = 0.0
-        var diskWrite = 0.0
-        // A process seen at the previous read has used what it gained since; one started
-        // after it has used everything it shows.
-        let seen = previous[pid]
-        let isNew = seen == nil && tally.since.flatMap { since in sample.started.map { $0 >= since } } == true
-        if let elapsed = tally.elapsed, elapsed > 0, seen != nil || isNew {
-            if let used = Self.cpuUsed(
-                now: cpuTime, includesChildren: includesChildren, before: seen,
-                exitedChildren: tally.countedForExited[pid] ?? 0,
-            ) {
-                cpu = Double(used) / Double(elapsed) * 100
-            }
-            // A rate needs the counter at both ends. After a read through `ps`, the first
-            // one through the helper has only a lifetime total to show.
-            let writtenBefore = seen.map(\.bytesWritten) ?? 0
-            if let written = sample.bytesWritten, let writtenBefore, written >= writtenBefore {
-                diskWrite = Double(written - writtenBefore) / Double(elapsed) * 1_000_000_000
-            }
+    // MARK: - Grouping
+
+    /// Who a coalition's work is reported under, and the process it is named after: the
+    /// one responsible for the coalition's oldest process, which is the app launchd
+    /// started the coalition for.
+    private mutating func placement(of coalition: UInt64, members: [ProcessSample]) -> (Owner, pid_t) {
+        if coalition == Coalitions.kernel {
+            return (.family(ProcessCatalog.kernelFamily), Limit.kernelPID)
         }
-        tally.countedCPU += cpu
+        if let known = coalitions[coalition], members.contains(where: { $0.pid == known.leader }) {
+            return (known.owner, known.leader)
+        }
+        let oldest = members.min { ($0.started ?? .infinity, $0.pid) < ($1.started ?? .infinity, $1.pid) }
+        let leader = oldest.map { identity(of: $0.pid, path: $0.path).responsible } ?? members[0].pid
+        let identity = identity(of: leader, path: nil)
+        if let family = identity.known {
+            return (.family(family.id), leader)
+        }
+        if identity.path.map(Self.isSystemDaemon) == true {
+            return (.family(ProcessCatalog.macOSFamily), leader)
+        }
+        return (.coalition(coalition), leader)
+    }
 
-        let identity = identity(of: pid, path: sample.path)
-        let leader = identity.responsible
-        let family = self.identity(of: leader, path: nil).known
-        let owner: Owner = family.map { .family($0.id) } ?? .process(leader)
-        tally.leaders[owner] = tally.leaders[owner] ?? leader
+    /// The CPU a process used itself since the previous read, in percent of one core. A
+    /// process started since then used everything it shows.
+    private func ownCPU(of sample: ProcessSample, over elapsed: Double, since: Double?) -> Double? {
+        let before = previousCPU[sample.pid] ?? (since.flatMap { since in sample.started.map { $0 >= since } } == true ? 0 : nil)
+        guard let before, elapsed > 0 else { return nil }
+        return Double(sample.cpuTime > before ? sample.cpuTime - before : 0) / elapsed * 100
+    }
 
-        var group = tally.groups[owner] ?? Group()
-        group.cpu += cpu
+    /// Adds one process's memory to its group, and notes it if it is the busiest so far.
+    private func add(_ sample: ProcessSample, cpu: Double?, to group: inout Group, identity: Identity, family: KnownProcess?) {
         group.memory += sample.memory
-        group.diskWrite += diskWrite
         group.count += 1
-        group.isForeign = group.isForeign || (sample.isForeign && pid == leader)
+        group.isForeign = group.isForeign || (sample.isForeign && sample.pid == group.leader)
         if family?.countedMember?.executable == identity.executable {
             group.instances += 1
         }
-        if cpu > group.busiest?.cpu ?? -1 {
-            group.busiest = (pid, identity.executable, cpu)
+        if let cpu, cpu > group.busiest?.cpu ?? -1 {
+            group.busiest = (sample.pid, identity.script ?? identity.executable, cpu)
         }
-        tally.groups[owner] = group
     }
 
-    private mutating func load(of group: Group, leader: pid_t) -> AppLoad {
+    private mutating func load(of group: Group, owner: Owner, leader: pid_t) -> AppLoad {
         let identity = identity(of: leader, path: nil)
         let bundle = identity.path.flatMap(Self.appBundle)
         let host = bundle == nil ? identity.path.flatMap(Self.enclosingApp) : nil
-        let known = identity.known
-        let name = known?.title ?? bundle.map(Self.appName) ?? identity.executable
+        let known: KnownProcess? = if case let .family(id) = owner { ProcessCatalog.entry(forFamily: id) } else { nil }
+        let name = known?.title ?? identity.script ?? bundle.map(Self.appName) ?? identity.executable
         let isSystem = known?.isSystem ?? (group.isForeign || identity.path.map(Self.isSystemPath) ?? false)
 
         return AppLoad(
@@ -243,7 +260,8 @@ struct ProcessReader {
             bundlePath: known == nil ? bundle ?? host : nil,
             iconBundleID: known?.iconBundleID,
             symbol: known?.symbol,
-            about: known?.about ?? host.map { "Part of \(Self.appName($0))." },
+            about: known?.about ?? host.map { "Part of \(Self.appName($0))." }
+                ?? identity.script.flatMap { _ in identity.path.map { "A script run by \($0)." } },
             instances: known?.countedMember.flatMap { group.instances > 0 ? AppLoad.Instances(count: group.instances, noun: $0.noun) : nil },
             cpu: group.cpu.rounded(places: 1),
             memory: group.memory,
@@ -272,10 +290,33 @@ struct ProcessReader {
             responsible: responsible > 0 ? responsible : pid,
             executable: executable,
             path: path,
+            coalition: identities[pid]?.coalition ?? Coalitions.id(of: pid),
             known: ProcessCatalog.entry(forExecutable: executable),
+            script: Self.isInterpreter(executable) ? ProcessCounters.arguments(of: pid).flatMap(Self.script) : nil,
         )
         identities[pid] = identity
         return identity
+    }
+
+    /// The script an interpreter was started with, by file name: `remind.py` for
+    /// `python3 -u /path/remind.py --once`, `http.server` for `python3 -m http.server`.
+    static func script(arguments: [String]) -> String? {
+        var rest = arguments.dropFirst()
+        while let argument = rest.popFirst() {
+            if argument == "-m" || argument == "-c" || argument == "-e" {
+                return argument == "-m" ? rest.first : nil
+            }
+            if !argument.hasPrefix("-") {
+                return URL(filePath: argument).lastPathComponent
+            }
+        }
+        return nil
+    }
+
+    static func isInterpreter(_ executable: String) -> Bool {
+        let name = executable.lowercased()
+        return ["python", "node", "ruby", "perl", "php", "deno", "bun"].contains { name.hasPrefix($0) }
+            || ["bash", "zsh", "sh", "fish", "osascript"].contains(name)
     }
 
     /// The app bundle an executable is the main program of: `/Applications/X.app` for
@@ -302,5 +343,12 @@ struct ProcessReader {
     static func isSystemPath(_ path: String) -> Bool {
         guard !path.contains("/System/Applications/") else { return false }
         return ["/System/", "/usr/libexec/", "/usr/sbin/", "/sbin/"].contains { path.hasPrefix($0) }
+    }
+
+    /// A part of macOS with no app of its own to show: a daemon or agent, which people know
+    /// by what it does and not by its name. Finder, the Dock and Control Center are apps
+    /// with icons, and keep their names.
+    static func isSystemDaemon(_ path: String) -> Bool {
+        isSystemPath(path) && appBundle(ofExecutable: path) == nil
     }
 }

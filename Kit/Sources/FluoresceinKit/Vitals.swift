@@ -315,17 +315,17 @@ public struct AppReport: Codable, Sendable, Equatable {
     public var byMemory: [AppLoad]
     /// The apps writing to disk at a megabyte a second or more, fastest first.
     public var byDiskWrite: [AppLoad] = []
-    /// CPU used by processes that started and exited between the two samples, as a
-    /// percentage of one core.
+    /// CPU no app accounts for, as a percentage of one core: work done in coalitions that
+    /// came and went between two samples.
     public var otherCPU: Double?
     /// Where the figures for other users' processes came from.
     public var systemProcesses = SystemProcessSource.ps
 }
 
 public enum SystemProcessSource: String, Codable, Sendable {
-    /// The privileged helper: exact figures, disk writes and the kernel's task included.
+    /// The privileged helper: exact memory figures, the kernel's task included.
     case helper
-    /// `ps`: CPU time and resident memory only.
+    /// `ps`: resident memory, which overstates what a process holds.
     case ps
 }
 

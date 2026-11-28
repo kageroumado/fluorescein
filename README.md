@@ -11,9 +11,9 @@ The same readings and findings are available to scripts and agents through the `
 - One glyph while everything is within limits; `CPU 96% 91°` beside it when something isn't.
 - A limit per reading: CPU usage, GPU usage, memory used, CPU temperature, GPU temperature, free disk space.
 - Findings with one-click fixes: a full startup disk, memory pressure and who holds the memory, overheating and the app behind it, fans flat out under a light load, one app saturating the CPU.
-- Heaviest apps by CPU or memory, with every helper counted under its app and system processes under names people know ("iOS Simulators", "Spotlight indexing", "Time Machine").
+- Heaviest apps by CPU or memory. Each app counts with everything it started, its helpers and the tools it ran (a build run by Claude counts for Claude). macOS's own processes are grouped by what they do, each with a real icon ("Spotlight indexing", "Siri and Apple Intelligence", "Wi-Fi and network").
 - Thermal state, memory pressure, fans, power draw, every mounted disk, battery charge and health.
-- Works with no privileges. An optional read-only helper adds exact figures for macOS's own processes and shows which app is writing to disk.
+- Works with no privileges. An optional read-only helper adds exact memory figures for macOS's own processes and the kernel.
 
 ## Command line
 
@@ -37,8 +37,9 @@ fluorescein set gpu-temperature off
 
 - **Pushed by the system, never polled:** thermal state, memory pressure, power source and battery, volumes mounting and unmounting, display sleep, settings changes.
 - **Sampled, because they exist only as counters:** CPU, GPU, memory and temperatures. Every 2 seconds while the popover is open; every 10 seconds while it is closed, reading only what the enabled limits need; every 30 in Low Power Mode; never while the displays are asleep or with every limit off.
-- Temperatures, fans and power come from the SMC; GPU load from the I/O Registry; per-app figures from `libproc`.
-- Other users' processes (WindowServer, Spotlight, Time Machine) are closed to `libproc`, and `sysmond` refuses clients without Apple's entitlement. With the helper installed they are read exactly; without it their CPU time and resident memory come from one `ps` call per sample, asked only for those processes.
+- Temperatures, fans and power come from the SMC; GPU load from the I/O Registry.
+- Per-app CPU and disk writes come from the kernel's resource coalitions. launchd starts each app, daemon and XPC service in a coalition, and everything a process starts joins it, so a coalition is an app with all its helpers and the tools it ran. The kernel keeps each coalition's totals, including tasks that have already exited, so a compiler that ran for half a second between two samples still counts for the app that started it. Any user may read them.
+- Memory is read per process through `libproc`. Other users' processes (WindowServer, Spotlight, Time Machine) are closed to it, and `sysmond` refuses clients without Apple's entitlement. With the helper installed they are read exactly; without it their resident memory comes from one `ps` call per sample, asked only for those processes.
 - `Diagnostician` is a pure function from one set of vitals to findings; `ProcessCatalog` holds the names, descriptions and fixes of process families.
 
 ## History

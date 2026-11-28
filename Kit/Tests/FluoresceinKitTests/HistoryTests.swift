@@ -148,37 +148,50 @@ struct LedgerTests {
 }
 
 struct AttributionTests {
-    private typealias Counters = ProcessReader.Counters
+    private typealias Usage = Coalitions.Usage
 
-    private func counters(_ cpuTime: UInt64, includesChildren: Bool = true) -> Counters {
-        Counters(cpuTime: cpuTime, includesChildren: includesChildren, bytesWritten: nil, parent: nil)
+    @Test
+    func `a coalition is credited with the growth of its totals`() {
+        let used = Coalitions.used(Usage(cpuTime: 500, bytesWritten: 9_000), since: Usage(cpuTime: 200, bytesWritten: 1_000), isNew: false)
+        #expect(used == Usage(cpuTime: 300, bytesWritten: 8_000))
     }
 
     @Test
-    func `a running process is credited with the growth of its total`() {
-        #expect(ProcessReader.cpuUsed(now: 500, includesChildren: true, before: counters(200), exitedChildren: 0) == 300)
+    func `a coalition created since the last read is credited with everything it used`() {
+        #expect(Coalitions.used(Usage(cpuTime: 900, bytesWritten: 40), since: nil, isNew: true) == Usage(cpuTime: 900, bytesWritten: 40))
     }
 
     @Test
-    func `a child counted while running is not counted again once reaped`() {
-        // The parent's total grew by 400, of which 250 was a child already seen running.
-        #expect(ProcessReader.cpuUsed(now: 600, includesChildren: true, before: counters(200), exitedChildren: 250) == 150)
+    func `an older coalition seen for the first time makes no rate`() {
+        // Its totals hold its whole life's work, not the interval's.
+        #expect(Coalitions.used(Usage(cpuTime: 75_600_000_000_000, bytesWritten: 0), since: nil, isNew: false) == nil)
     }
 
     @Test
-    func `a total of another kind makes no rate`() {
-        // A read through ps carries no reaped-children counter; the helper's next read
-        // carries the process's lifetime of them.
-        #expect(ProcessReader.cpuUsed(now: 75_600_000_000_000, includesChildren: true, before: counters(1_000, includesChildren: false), exitedChildren: 0) == nil)
+    func `the kernel accounts this process's coalition`() throws {
+        let own = try #require(Coalitions.id(of: getpid()))
+        let usage = try #require(Coalitions.usage(of: own))
+        #expect(usage.cpuTime > 0)
+        #expect(Coalitions.usage(of: Coalitions.kernel) != nil)
     }
 
     @Test
-    func `a process started since the last read is credited with everything it used`() {
-        #expect(ProcessReader.cpuUsed(now: 900, includesChildren: true, before: nil, exitedChildren: 0) == 900)
+    func `an interpreter is named after its script`() {
+        #expect(ProcessReader.script(arguments: ["python3", "-u", "/Users/x/remind/remind.py", "--once"]) == "remind.py")
+        #expect(ProcessReader.script(arguments: ["python3", "-m", "http.server", "8000"]) == "http.server")
+        #expect(ProcessReader.script(arguments: ["python3", "-c", "print(1)"]) == nil)
+        #expect(ProcessReader.script(arguments: ["zsh"]) == nil)
+        #expect(ProcessReader.isInterpreter("Python"))
+        #expect(ProcessReader.isInterpreter("python3.12"))
+        #expect(!ProcessReader.isInterpreter("xcodebuild"))
     }
 
     @Test
-    func `a total never goes below what was counted`() {
-        #expect(ProcessReader.cpuUsed(now: 100, includesChildren: true, before: counters(200), exitedChildren: 0) == 0)
+    func `only macOS daemons without an app of their own join macOS services`() {
+        #expect(ProcessReader.isSystemDaemon("/usr/libexec/remindd"))
+        #expect(ProcessReader.isSystemDaemon("/System/Library/PrivateFrameworks/IMDPersistence.framework/XPCServices/IMDPersistenceAgent.xpc/Contents/MacOS/IMDPersistenceAgent"))
+        #expect(!ProcessReader.isSystemDaemon("/System/Library/CoreServices/Dock.app/Contents/MacOS/Dock"))
+        #expect(!ProcessReader.isSystemDaemon("/System/Applications/Photos.app/Contents/MacOS/Photos"))
+        #expect(!ProcessReader.isSystemDaemon("/opt/homebrew/bin/python3"))
     }
 }
